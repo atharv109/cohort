@@ -18,7 +18,7 @@ _BACKUP_MODEL = "gemini-3.1-flash-lite"  # used when settings.gemini_model is bu
 # Mirrors checks.CHECK_TYPES / checks.DEFAULT_PARAMS (kept local: checks.py is not imported here).
 CHECK_TYPES = [
     "band_contact", "non_wear_motion", "data_gap", "sampling_rate",
-    "wear_time", "group_balance", "dropout_projection", "test_validity",
+    "wear_time", "group_balance", "dropout_projection", "test_validity", "valid_days",
 ]
 DEFAULT_PARAMS: dict[str, dict] = {
     "band_contact": {"min_seconds": 5},
@@ -29,6 +29,12 @@ DEFAULT_PARAMS: dict[str, dict] = {
     "group_balance": {"max_gap_points": 20, "ratio_min": 0.67, "ratio_max": 1.5},
     "dropout_projection": {"target_n": 26},
     "test_validity": {"min_n_per_group": 12},
+    "valid_days": {
+        "protocol_days": 7, "min_valid_days": 5, "day_cut_hour": 12,
+        "max_offwrist_min": 240, "edge_offwrist_min": 60, "edge_window_min": 10,
+        "malfunction_const_min": 60, "wake_count": 10, "quiet_epochs": 5,
+        "min_sleep_h": 3,
+    },
 }
 
 EXTRACT_SYSTEM = (
@@ -37,6 +43,7 @@ EXTRACT_SYSTEM = (
     "Map each to one check_type from this list, or 'manual' if none fits: "
     + ", ".join(CHECK_TYPES)
     + ". Fill params with numbers from the protocol when present (min_hours, min_n_per_group, expected_hz, target_n). "
+    "Map actigraphy valid-day rules to one consolidated valid_days assumption: protocol_days = recording length in days; min_valid_days = participant inclusion minimum of valid recording days (not a separate variability statistic minimum); day_cut_hour = day boundary hour; max_offwrist_min = total daily off-wrist limit; edge_offwrist_min = off-wrist duration invalidating a sleep boundary; edge_window_min = proximity window around sleep onset/offset; malfunction_const_min = explicitly stated duration of constant-count device malfunction; wake_count = activity count threshold for sleep onset/offset; quiet_epochs = consecutive quiet epochs; min_sleep_h = minimum sleep interval duration in hours, never an edge window; convert hours to minutes for *_min, include every stated threshold, and omit unstated values rather than inventing them. "
     "Return roughly 10 assumptions."
 )
 EXPLAIN_SYSTEM = (
@@ -69,6 +76,16 @@ _ASSUMPTION_SCHEMA = {
                     "min_n_per_group": {"type": "number"},
                     "expected_hz": {"type": "number"},
                     "target_n": {"type": "number"},
+                    "protocol_days": {"type": "number"},
+                    "min_valid_days": {"type": "number"},
+                    "day_cut_hour": {"type": "number"},
+                    "max_offwrist_min": {"type": "number"},
+                    "edge_offwrist_min": {"type": "number"},
+                    "edge_window_min": {"type": "number"},
+                    "malfunction_const_min": {"type": "number"},
+                    "wake_count": {"type": "number"},
+                    "quiet_epochs": {"type": "number"},
+                    "min_sleep_h": {"type": "number"},
                 },
             },
         },
@@ -153,6 +170,8 @@ def _fallback_assumptions() -> list[dict]:
          "Implied: attrition must stay within the power analysis margin."),
         ("test_validity", "Each group keeps enough participants for the planned test.",
          "The planned t-test needs a minimum n per group."),
+        ("valid_days", "Participants provide enough valid actigraphy days for analysis.",
+         "Implied: participant-level analysis requires sufficient valid recording days."),
     ]
     return [
         {"text": t, "source_quote": None, "why": why, "check_type": ct, "params": dict(DEFAULT_PARAMS[ct])}

@@ -28,6 +28,13 @@ def test_fallback_assumptions_cover_all_types(monkeypatch, caplog):
         out = gemini.extract_assumptions("anything")
     assert {a["check_type"] for a in out} == set(CHECK_TYPES)
     assert all(isinstance(a["params"], dict) and a["params"] for a in out)
+    valid_days = next(a for a in out if a["check_type"] == "valid_days")
+    assert valid_days["params"] == {
+        "protocol_days": 7, "min_valid_days": 5, "day_cut_hour": 12,
+        "max_offwrist_min": 240, "edge_offwrist_min": 60, "edge_window_min": 10,
+        "malfunction_const_min": 60, "wake_count": 10, "quiet_epochs": 5,
+        "min_sleep_h": 3,
+    }
     assert any(r.levelno == logging.WARNING for r in caplog.records)
 
 
@@ -45,12 +52,15 @@ def test_extract_parses_and_validates(monkeypatch):
         {"text": "A", "source_quote": "q", "why": "w", "check_type": "wear_time", "params": {"min_hours": 10}},
         {"text": "B", "source_quote": None, "why": "w", "check_type": "nonsense", "params": "bad"},
         {"nope": 1},
+        {"text": "C", "source_quote": "three valid days", "why": "w",
+         "check_type": "valid_days", "params": {"min_valid_days": 3}},
     ]
     monkeypatch.setattr(gemini, "_generate", lambda *a, **k: "```json\n" + json.dumps(payload) + "\n```")
     out = gemini.extract_assumptions("p")
-    assert [a["check_type"] for a in out] == ["wear_time", "manual"]
+    assert [a["check_type"] for a in out] == ["wear_time", "manual", "valid_days"]
     assert out[0]["params"] == {"min_hours": 10}
     assert out[1]["params"] == {} and out[1]["source_quote"] is None
+    assert out[2]["params"] == {"min_valid_days": 3}
 
 
 @pytest.mark.parametrize("garbage", ["not json at all", "{}", "[]", "[1, 2]"])

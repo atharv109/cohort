@@ -8,3 +8,4 @@ __pycache__/
 node_modules/
 .next/
 .build-prompts/
+api/protocols/buxton/*.pdf
