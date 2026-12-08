@@ -10,7 +10,7 @@ export type State = "ok" | "warning" | "broken";
 export type Group = "A" | "B";
 export type CheckType =
   | "band_contact" | "non_wear_motion" | "data_gap" | "sampling_rate" | "wear_time"
-  | "group_balance" | "dropout_projection" | "test_validity" | "manual";
+  | "group_balance" | "dropout_projection" | "test_validity" | "valid_days" | "manual";
 export type AssumptionStatus = "proposed" | "approved" | "rejected";
 
 export interface StudySummary {
@@ -27,9 +27,16 @@ export interface Assumption {
   check_type: CheckType; params: Record<string, number>;
   status: AssumptionStatus; state: State; state_since: string;
 }
+export interface ValidDaysDetail {
+  applicable: boolean;
+  days?: { date: string; valid: boolean; reasons: string[]; onset: string | null; offset: string | null; offwrist_min: number; note: string | null }[];
+  valid_so_far?: number; days_completed?: number; remaining?: number; projected?: number;
+  max_possible?: number; min_valid_days?: number; cannot_reach?: boolean; alert?: string | null;
+}
 export interface Participant {
   id: string; label: string; group: Group; status: "active" | "withdrawn";
   is_seeded: boolean; stopped: boolean; last_seen: string | null; state: State;
+  valid_days: ValidDaysDetail | null;
 }
 export interface GroupCounts { enrolled: number; active: number; withdrawn: number; stopped: number }
 export interface Overview {

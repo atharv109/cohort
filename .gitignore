@@ -9,3 +9,4 @@ node_modules/
 .next/
 .build-prompts/
 api/protocols/buxton/*.pdf
+.playwright-mcp/

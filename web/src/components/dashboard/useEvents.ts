@@ -73,5 +73,6 @@ export function useEvents(studyId: string, initial?: { events: EventRow[]; at: n
 }
 
 function isAwaitingExplanation(e: EventRow, seen: number, now: number) {
-  return e.severity === "broken" && !e.explanation && now - seen < EXPLAIN_GRACE_MS;
+  return (e.severity === "broken" || (e.kind === "valid_days" && e.participant_id === null))
+    && !e.explanation && now - seen < EXPLAIN_GRACE_MS;
 }

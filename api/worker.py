@@ -357,7 +357,7 @@ def process_study(study: dict, now: datetime) -> int:
                 open_pids.add(pid)  # at most one new open check-in per participant per pass
                 checkins.append((pid, trigger, gemini.checkin_question(trigger)))
 
-    broken_events = []
+    explain_events = []
     events_written = 0
     with conn() as c:
         for item in plan:
@@ -372,8 +372,10 @@ def process_study(study: dict, now: datetime) -> int:
                     ).fetchone()
                     events_written += 1
                     if r["state"] == "broken":
-                        broken_events.append((ev["id"], a["text"], event_detail(r)))
-            upserts = [r for r in item["rows"] if r["changed"] or r["is_new"] or r["state"] != "ok"]
+                        explain_events.append((ev["id"], a["text"], event_detail(r)))
+            # Refresh completed-day detail even while a valid_days participant stays ok.
+            upserts = [r for r in item["rows"] if a["check_type"] == "valid_days"
+                       or r["changed"] or r["is_new"] or r["state"] != "ok"]
             if upserts:
                 c.cursor().executemany(
                     "INSERT INTO check_states (assumption_id, participant_id, state, since, detail) "
@@ -385,13 +387,25 @@ def process_study(study: dict, now: datetime) -> int:
                     [(a["id"], r["pid"], r["state"], now, _jsonb(r["detail"])) for r in upserts],
                 )
             if item["new_state"] != a["state"]:
+                if a["check_type"] == "valid_days":
+                    evaluated = [r for r in item["rows"] if r["detail"].get("applicable")]
+                    below = sorted(r["label"] for r in evaluated if r["state"] != "ok")
+                    detail = {"state": item["new_state"], "n_warning": len(below),
+                              "n_evaluated": len(evaluated), "below": below}
+                    ev = c.execute(
+                        "INSERT INTO events (time, study_id, assumption_id, participant_id, kind, severity, detail) "
+                        "VALUES (%s, %s, %s, NULL, 'valid_days', %s, %s) RETURNING id",
+                        (now, study["id"], a["id"], severity_for(item["new_state"]), _jsonb(detail)),
+                    ).fetchone()
+                    events_written += 1
+                    explain_events.append((ev["id"], a["text"], detail))
                 c.execute("UPDATE assumptions SET state = %s, state_since = %s WHERE id = %s",
                           (item["new_state"], now, a["id"]))
         for pid, trigger, question in checkins:
             c.execute("INSERT INTO checkins (participant_id, asked_at, trigger, question) VALUES (%s, %s, %s, %s)",
                       (pid, now, trigger, question))
 
-    for event_id, text, detail in broken_events:
+    for event_id, text, detail in explain_events:
         _submit(_explain_and_store, event_id, text, detail, study.get("planned_analysis") or "")
     return events_written
 

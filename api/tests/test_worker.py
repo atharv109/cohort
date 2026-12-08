@@ -232,6 +232,29 @@ def _events(study_id, kind=None):
                      (study_id, kind, kind))
 
 
+def test_valid_days_study_warning_and_recovery(make_study, explain_inline, monkeypatch):
+    from db import fetch_all
+    study, aids, pids = make_study(["valid_days"], n_live=5)
+    warned = {pids[0]}
+    monkeypatch.setattr(worker, "_participant_results", lambda a, ctx, now: [
+        {"pid": pid, "label": f"P{i + 1:02d}", "state": "warning" if pid in warned else "ok",
+         "detail": {"applicable": True, "days_completed": 3 if warned else 4}}
+        for i, pid in enumerate(pids)])
+    assert worker.process_study(study, NOW) == 2
+    summary = [e for e in _events(study["id"]) if e["participant_id"] is None]
+    assert len(summary) == 1 and summary[0]["severity"] == "warning"
+    assert summary[0]["detail"] == {"state": "warning", "n_warning": 1, "n_evaluated": 5, "below": ["P01"]}
+    assert summary[0]["explanation"] == "Because of the test."
+    assert worker.process_study(study, NOW) == 0
+    warned.clear()
+    assert worker.process_study(study, NOW + timedelta(days=1)) == 2
+    summary = [e for e in _events(study["id"]) if e["participant_id"] is None]
+    assert summary[-1]["severity"] == "info" and summary[-1]["detail"]["state"] == "ok"
+    assert summary[-1]["detail"]["below"] == [] and len(explain_inline) == 2
+    details = fetch_all("SELECT detail FROM check_states WHERE assumption_id = %s", (aids["valid_days"],))
+    assert all(row["detail"]["days_completed"] == 4 for row in details)
+
+
 def _insert_readings(pid, source, secs_ago, **cols):
     from db import execute
     now = datetime.now(UTC)

@@ -56,6 +56,11 @@ export function describeEvent(e: EventRow, local = true): string {
   const who = e.participant_label ?? "A participant";
   let s: string;
   switch (e.kind) {
+    case "valid_days": {
+      s = typeof d.alert === "string" ? d.alert
+        : `${d.n_warning ?? 0} of ${d.n_evaluated ?? 0} participants below the valid-day target${Array.isArray(d.below) && d.below.length ? `: ${d.below.join(", ")}` : ""}.`;
+      break;
+    }
     case "band_contact": {
       const t = num(d.seconds_off);
       s = t !== undefined ? `${who} has had no skin contact for ${round(t, 0)} s.` : `${who} lost skin contact.`;

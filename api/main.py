@@ -346,7 +346,11 @@ def overview(study_id: UUID, _user: dict = Depends(require_staff)):
                              WHEN 2 THEN 'broken' WHEN 1 THEN 'warning' ELSE 'ok' END
                     FROM check_states cs JOIN assumptions a ON a.id = cs.assumption_id
                     WHERE cs.participant_id = p.id AND a.status = 'approved'
-                  ), 'ok') AS state
+                  ), 'ok') AS state,
+                  (SELECT cs.detail FROM check_states cs JOIN assumptions a ON a.id = cs.assumption_id
+                   WHERE cs.participant_id = p.id AND a.study_id = p.study_id
+                     AND a.status = 'approved' AND a.check_type = 'valid_days'
+                   ORDER BY cs.since DESC, cs.id DESC LIMIT 1) AS valid_days
            FROM participants p WHERE p.study_id = %s ORDER BY p.label""",
         (study_id,),
     )
@@ -541,7 +545,7 @@ def inject_route(study_id: UUID, body: InjectIn, _user: dict = Depends(require_r
 
 DEVIATION_SQL = """
     SELECT d.id, d.created_at, d.event_id, e.kind AS event_kind, e.severity AS event_severity,
-           e.time AS event_time, d.noted_by, d.action_taken
+           e.time AS event_time, e.detail->>'alert' AS event_note, d.noted_by, d.action_taken
     FROM deviations d LEFT JOIN events e ON e.id = d.event_id
     WHERE d.study_id = %s ORDER BY d.id ASC"""
 
@@ -572,7 +576,7 @@ def list_deviations(study_id: UUID, _user: dict = Depends(require_staff)):
 @app.get("/studies/{study_id}/deviations.csv")
 def deviations_csv(study_id: UUID, _user: dict = Depends(require_researcher)):
     _study_or_404(study_id)
-    cols = ["id", "created_at", "event_id", "event_kind", "event_severity", "event_time", "noted_by", "action_taken"]
+    cols = ["id", "created_at", "event_id", "event_kind", "event_severity", "event_time", "event_note", "noted_by", "action_taken"]
     return _csv_response("deviations.csv", cols, DEVIATION_SQL, (study_id,), cols)
 
 

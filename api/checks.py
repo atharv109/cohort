@@ -93,16 +93,20 @@ def actigraphy_day(epochs, params, now):
     onset, offset = _sleep_interval(ordered, p)
     offwrist_min = sum(not e["on_wrist"] for e in ordered) / 2
     reasons = []
+    notes = []
     if not ordered:
         reasons.append("no data")
+        notes.append("No data")
     if offwrist_min >= p["max_offwrist_min"]:
         reasons.append("total off-wrist time exceeds limit")
+        notes.append(f"Watch off {_duration(offwrist_min)}")
 
     step = timedelta(seconds=30)
     off_runs = []
     off_start = previous = last_count = None
     constant_epochs = 0
     malfunction = False
+    longest_constant_min = 0
     for epoch in ordered:
         time = epoch["time"]
         contiguous = previous is not None and time == previous + step
@@ -115,6 +119,7 @@ def actigraphy_day(epochs, params, now):
             constant_epochs = (constant_epochs + 1 if contiguous
                                and epoch["activity"] == last_count else 1)
             malfunction |= constant_epochs / 2 >= p["malfunction_const_min"]
+            longest_constant_min = max(longest_constant_min, constant_epochs / 2)
             last_count = epoch["activity"]
         else:
             constant_epochs = 0
@@ -129,13 +134,26 @@ def actigraphy_day(epochs, params, now):
                     for edge in (onset, offset))
             for start, end in off_runs):
         reasons.append("long off-wrist run near sleep onset or offset")
+        for edge, name in ((onset, "onset"), (offset, "offset")):
+            runs = [(end - start).total_seconds() / 60 for start, end in off_runs
+                    if end - start >= timedelta(minutes=p["edge_offwrist_min"])
+                    and start <= edge + window and end > edge - window]
+            if runs:
+                notes.append(f"{max(runs):g} min off-wrist at sleep {name}")
     if malfunction:
         reasons.append("constant nonzero activity while on-wrist")
+        notes.append(f"Same reading repeated {_duration(longest_constant_min)}")
     detail = {"applicable": True, "valid": not reasons, "reasons": reasons,
               "onset": onset.isoformat() if onset is not None else None,
               "offset": offset.isoformat() if offset is not None else None,
-              "offwrist_min": offwrist_min}
+              "offwrist_min": offwrist_min, "note": "; ".join(notes)}
     return ("warning" if reasons else "ok"), detail
+
+
+def _duration(minutes):
+    hours, rest = divmod(minutes, 60)
+    return " ".join(part for part in (f"{hours:g} h" if hours else "",
+                                     f"{rest:g} min" if rest else "") if part) or "0 min"
 
 
 def valid_days(epochs, params, now):
@@ -156,11 +174,27 @@ def valid_days(epochs, params, now):
     max_possible = valid_so_far + remaining
     projected = valid_so_far + (valid_so_far / completed) * remaining if completed else valid_so_far
     cannot_reach = max_possible < p["min_valid_days"]
+    state = "warning" if projected < p["min_valid_days"] or cannot_reach else "ok"
+    problems = {}
+    for number, day in enumerate(days, 1):
+        for note in filter(None, day["note"].split("; ")):
+            problems.setdefault(note, []).append(str(number))
+    sentences = []
+    for note, numbers in problems.items():
+        which = " and ".join(numbers) if len(numbers) < 3 else ", ".join(numbers[:-1]) + " and " + numbers[-1]
+        sentences.append(f"{note} on {'day' if len(numbers) == 1 else 'days'} {which}.")
+    pace = str(int(projected)) if float(projected).is_integer() else f"{projected:.1f}"
+    alert = None
+    if state != "ok":
+        sentences.append(f"{valid_so_far} of {completed} days valid so far, needs {p['min_valid_days']}.")
+        sentences.append(f"Cannot reach {p['min_valid_days']} valid days even if every remaining day is worn."
+                         if cannot_reach else f"On pace for {pace}. Contact today.")
+        alert = " ".join(sentences)
     detail = {"applicable": True, "days": days, "valid_so_far": valid_so_far,
               "days_completed": completed, "remaining": remaining, "projected": projected,
               "max_possible": max_possible, "min_valid_days": p["min_valid_days"],
-              "cannot_reach": cannot_reach}
-    return ("warning" if projected < p["min_valid_days"] or cannot_reach else "ok"), detail
+              "cannot_reach": cannot_reach, "alert": alert}
+    return state, detail
 
 
 def band_contact(readings, params, now):

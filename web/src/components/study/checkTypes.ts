@@ -22,6 +22,10 @@ export const CHECK_INFO: Record<CheckType, { label: string; watches: string }> =
     label: "Daily wear time",
     watches: "Each participant logs enough valid hours per day so far.",
   },
+  valid_days: {
+    label: "Valid actigraphy days",
+    watches: "Each participant accumulates enough valid recording days for the protocol.",
+  },
   group_balance: {
     label: "Group balance",
     watches: "Groups A and B stay close in size and in how many comply.",

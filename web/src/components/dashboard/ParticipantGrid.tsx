@@ -1,8 +1,9 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
-import type { Participant } from "@/lib/api";
+import type { Overview, Participant } from "@/lib/api";
 import { StateMark } from "@/components/ui/StateMark";
 import { naturalCompare } from "./format";
 import { RelativeTime } from "./live";
+import { ValidDaysStrip } from "./ValidDaysStrip";
 
 /** Live joiners first, then the seeded cohort in label order. */
 export function sortParticipants(list: Participant[]): Participant[] {
@@ -10,8 +11,9 @@ export function sortParticipants(list: Participant[]): Participant[] {
 }
 
 export const ParticipantGrid = memo(function ParticipantGrid({
-  participants, selectedId, onSelect,
-}: { participants: Participant[]; selectedId: string | null; onSelect: (id: string) => void }) {
+  participants, assumptions, selectedId, onSelect,
+}: { participants: Participant[]; assumptions: Overview["assumptions"]; selectedId: string | null; onSelect: (id: string) => void }) {
+  const validDays = assumptions.find((a) => a.check_type === "valid_days" && a.status === "approved");
   const sorted = useMemo(() => sortParticipants(participants), [participants]);
   const live = participants.filter((p) => !p.is_seeded).length;
   const box = useRef<HTMLDivElement>(null);
@@ -67,18 +69,18 @@ export const ParticipantGrid = memo(function ParticipantGrid({
           ref={box}
           role="group"
           aria-label={`Participants, ${sorted.length} tiles. Arrow keys move between tiles, Home and End jump to the first and last, Enter or Space charts the focused one.`}
-          className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1.5 p-3 sm:grid-cols-[repeat(auto-fill,minmax(104px,1fr))]"
+          className={validDays ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-1.5 p-3" : "grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1.5 p-3 sm:grid-cols-[repeat(auto-fill,minmax(104px,1fr))]"}
           onKeyDown={onKeyDown}
           onFocus={onFocus}
         >
-          {sorted.map((p) => <Tile key={p.id} p={p} selected={selectedId === p.id} tabbable={tabId === p.id} onSelect={onSelect} />)}
+          {sorted.map((p) => <Tile key={p.id} p={p} minimum={validDays ? validDays.params.min_valid_days ?? 5 : undefined} selected={selectedId === p.id} tabbable={tabId === p.id} onSelect={onSelect} />)}
         </div>
       )}
     </section>
   );
 });
 
-const Tile = memo(function Tile({ p, selected, tabbable, onSelect }: { p: Participant; selected: boolean; tabbable: boolean; onSelect: (id: string) => void }) {
+const Tile = memo(function Tile({ p, minimum, selected, tabbable, onSelect }: { p: Participant; minimum?: number; selected: boolean; tabbable: boolean; onSelect: (id: string) => void }) {
   const gone = p.status === "withdrawn" || p.stopped;
   const word = p.status === "withdrawn" ? "Withdrawn" : p.stopped ? "Stopped" : null;
   return (
@@ -97,6 +99,7 @@ const Tile = memo(function Tile({ p, selected, tabbable, onSelect }: { p: Partic
           <span className="mono-s muted ml-auto!"><span className="sr-only">group </span>{p.group}</span>
         </span>
         {word ? <span className="state text-ink">{word}</span> : <StateMark state={p.state} />}
+        {minimum !== undefined && <ValidDaysStrip detail={p.valid_days} minimum={minimum} />}
         <span className="mono-s muted"><RelativeTime iso={p.last_seen} /></span>
       </button>
   );

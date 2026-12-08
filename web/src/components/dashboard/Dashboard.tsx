@@ -90,7 +90,7 @@ export default function Dashboard({ studyId, initial }: { studyId: string; initi
             />
           </div>
           <div className="min-w-0 xl:col-span-8 xl:col-start-1"><SeriesChart studyId={studyId} participant={selected} /></div>
-          <div className="min-w-0 xl:col-span-8 xl:col-start-1"><ParticipantGrid participants={data.participants} selectedId={selectedId} onSelect={setPicked} /></div>
+          <div className="min-w-0 xl:col-span-8 xl:col-start-1"><ParticipantGrid participants={data.participants} assumptions={data.assumptions} selectedId={selectedId} onSelect={setPicked} /></div>
           <div className="min-w-0 xl:col-span-8 xl:col-start-1"><GroupBalance overview={data} /></div>
         </div>
       </div>

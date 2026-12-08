@@ -115,6 +115,7 @@ const EventItem = memo(function EventItem({
   const [err, setErr] = useState<string | null>(null);
   const fieldId = useId();
   const broken = e.severity === "broken";
+  const explained = broken || (e.kind === "valid_days" && e.participant_id === null);
 
   async function save(ev: React.FormEvent) {
     ev.preventDefault();
@@ -150,7 +151,7 @@ const EventItem = memo(function EventItem({
         <p className="mono-s mt-1! muted">{e.kind}</p>
         <p className="mt-2! text-[length:var(--t-app)] leading-snug">{describeEvent(e, local)}</p>
 
-        {broken && (
+        {explained && (
           e.explanation ? (
             <div className="mt-3! border-t border-line pt-3">
               <p className="mono-s mb-1! muted">Explanation</p>

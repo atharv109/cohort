@@ -47,6 +47,10 @@ const CSS = `
 .dash-tile[data-gone="true"] { border-style: dashed; }
 
 /* Hatched fill: stopped and withdrawn marks (text always travels with it) */
+.dash-day { text-align: center; border: 1px solid var(--c-line); border-radius: var(--radius); color: var(--c-muted); }
+.dash-day[data-state="valid"] { background: var(--c-ok); border-color: var(--c-ok); color: var(--c-paper); }
+.dash-day[data-state="invalid"] { background: var(--c-caution); border-color: var(--c-caution); color: var(--c-paper); }
+
 .dash-hatch {
   background-image: repeating-linear-gradient(135deg, rgb(11 21 18 / 0.13) 0 1.5px, transparent 1.5px 6px);
 }

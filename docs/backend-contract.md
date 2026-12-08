@@ -128,8 +128,14 @@ Per pass, per study, per **approved** assumption with a known check_type:
 6. Side effects: new non_wear_motion warning -> create `checkins` row (trigger `still_60s`) unless one is
    unanswered for that participant; new band_contact warning -> trigger `band_off`. Question from
    `gemini.checkin_question`.
-7. New event with severity `broken` -> explanation generated off the loop (ThreadPoolExecutor) via
+7. New event with severity `broken`, or a study-level `valid_days` event on any assumption state change
+   (including recovery to `ok`, severity `info`) -> explanation generated off the loop (ThreadPoolExecutor) via
    `gemini.explain_event(...)`, then `UPDATE events SET explanation`.
+   Only `valid_days` participant-level assumptions emit this additional study-level event:
+   `participant_id: null`, `kind: "valid_days"`, detail
+   `{state: "ok"|"warning"|"broken", n_warning: int, n_evaluated: int, below: string[]}`.
+   `below` contains warned participant labels; evaluated counts applicable participant results.
+   Per-participant `valid_days` notes and alerts are formatted by code, without Gemini.
 `run_once` returns `{"events_written": int}` for tests. Study with no approved assumptions: skip.
 
 ## seed.py + inject.py
@@ -148,6 +154,23 @@ seeded participants of the given group `stopped_at=now(), stop_reason='demo_inje
 Neither imports from routes.
 
 ## main.py routes (FastAPI, mounted at root; Caddy strips `/api`)
+
+### GET /studies/{id}/overview
+
+Returns `{study, participants, assumptions, groups}`. Each participant row includes `valid_days`:
+the latest check-state detail through an approved `valid_days` assumption belonging to that study,
+or `null` when none exists. Detail is `{applicable: false}` when no epochs can be evaluated;
+otherwise it contains `applicable`, `days`, `valid_so_far`, `days_completed`, `remaining`,
+`projected`, `max_possible`, `min_valid_days`, `cannot_reach`, and `alert` (string or null).
+Each chronological day has `{date, valid, reasons, onset, offset, offwrist_min, note}`;
+`note` is a plain-code reason including measured durations, empty for valid days.
+`alert` groups invalid-day reasons and protocol day numbers followed by valid-day counts and pace
+or a cannot-reach sentence. Unchanged OK `valid_days` check details refresh on each worker pass.
+
+`GET /studies/{id}/deviations.csv` includes `event_note`, the associated event's `detail.alert`
+text (empty when absent), alongside event kind, severity, time, author, and action.
+
+### Other routes
 
 Spec section 5 routes, plus: `GET /studies` (staff), `GET /studies/{id}`, `GET /studies/{id}/assumptions` (staff),
 `GET /join/{code}` (public, returns `{name}`), `POST /studies/{id}/deviations` (staff) and `GET /studies/{id}/deviations`,

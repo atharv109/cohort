@@ -78,7 +78,7 @@ def test_empty_day():
     state, d = actigraphy_day([], {}, NOW)
     assert state == "warning"
     assert d == {"applicable": True, "valid": False, "reasons": ["no data"],
-                 "onset": None, "offset": None, "offwrist_min": 0}
+                 "onset": None, "offset": None, "offwrist_min": 0, "note": "No data"}
 
 
 def test_sleep_interval_and_json_detail():
@@ -139,7 +139,8 @@ def test_projection_all_valid():
     assert d["cannot_reach"] is False
     assert [day["date"] for day in d["days"]] == ["2026-10-20", "2026-10-21", "2026-10-22"]
     assert all(day["valid"] and not day["reasons"] for day in d["days"])
-    assert set(d["days"][0]) == {"date", "valid", "reasons", "onset", "offset", "offwrist_min"}
+    assert set(d["days"][0]) == {"date", "valid", "reasons", "onset", "offset", "offwrist_min", "note"}
+    assert d["alert"] is None and d["days"][0]["note"] == ""
     json.dumps(d)
 
 
@@ -150,6 +151,9 @@ def test_projection_one_valid():
     assert d["valid_so_far"] == 1 and d["days_completed"] == 3
     assert d["remaining"] == 4 and d["projected"] == 1 + 1 / 3 * 4
     assert d["max_possible"] == 5 and d["cannot_reach"] is False
+    assert d["days"][1]["note"] == "Watch off 4 h"
+    assert d["alert"] == ("Watch off 4 h on days 2 and 3. 1 of 3 days valid so far, needs 5. "
+                          "On pace for 2.3. Contact today.")
 
 
 def test_projection_cannot_reach_and_remaining_clamped():
@@ -159,6 +163,7 @@ def test_projection_cannot_reach_and_remaining_clamped():
         assert d["valid_so_far"] == 1 and d["days_completed"] == 3
         assert d["remaining"] == 0 and d["projected"] == 1
         assert d["max_possible"] == 1 and d["cannot_reach"] is True
+        assert d["alert"].endswith("Cannot reach 5 valid days even if every remaining day is worn.")
 
 
 def test_missing_days_and_incomplete_day():
@@ -166,6 +171,14 @@ def test_missing_days_and_incomplete_day():
     assert state == "warning" and d["days_completed"] == 3
     assert d["valid_so_far"] == 1
     assert d["days"][1]["reasons"] == d["days"][2]["reasons"] == ["no data"]
+    assert d["days"][1]["note"] == "No data"
+
+
+def test_plain_code_duration_notes():
+    assert actigraphy_day(day_epochs(off=[(0, 310)]), {}, NOW)[1]["note"] == "Watch off 5 h 10 min"
+    assert actigraphy_day(day_epochs(off=[(590, 665)]), {}, NOW)[1]["note"] == "75 min off-wrist at sleep onset"
+    assert actigraphy_day(day_epochs(off=[(1089, 1164)]), {}, NOW)[1]["note"] == "75 min off-wrist at sleep offset"
+    assert actigraphy_day([epoch(i / 2, 37) for i in range(360)], {}, NOW)[1]["note"] == "Same reading repeated 3 h"
 
 
 def test_zero_completed_days_and_empty_stream():
