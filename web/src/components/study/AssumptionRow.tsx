@@ -73,13 +73,14 @@ export function AssumptionRow({ item, index, save, onPatch }: {
       </td>
       <td className={cell}>
         <span className={tag}>Where it comes from</span>
-        {item.source_quote ? (
+        {item.source_quote && item.source_quote_origin ? (
           <blockquote className="border-l-2 border-ink pl-3 text-[0.875rem] leading-snug">
+            <p className="mono-s mb-1! text-muted">{item.source_quote_origin === "cohort" ? "Matched by Cohort" : "From the protocol"}</p>
             &ldquo;{item.source_quote}&rdquo;
           </blockquote>
         ) : (
           <div className="text-[0.875rem] leading-snug">
-            <p className="mono-s uppercase tracking-wider text-ink">Implied, not written in the protocol</p>
+            <p className="mono-s uppercase tracking-wider text-ink">Not stated in the protocol</p>
             {item.why && <p className="muted mt-1.5!">{item.why}</p>}
           </div>
         )}

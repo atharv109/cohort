@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS assumptions (
   study_id uuid REFERENCES studies(id) ON DELETE CASCADE,
   text text NOT NULL,
   source_quote text,
+  source_quote_origin text,
   why text,                                -- Gemini's reason (esp. for implied assumptions)
   check_type text NOT NULL,
   params jsonb NOT NULL DEFAULT '{}',
@@ -32,6 +33,8 @@ CREATE TABLE IF NOT EXISTS assumptions (
   state text NOT NULL DEFAULT 'ok',        -- ok | warning | broken
   state_since timestamptz DEFAULT now()
 );
+
+ALTER TABLE assumptions ADD COLUMN IF NOT EXISTS source_quote_origin text;
 
 CREATE TABLE IF NOT EXISTS participants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -87,8 +90,11 @@ CREATE TABLE IF NOT EXISTS events (
   kind text NOT NULL,
   severity text NOT NULL,                  -- info | warning | broken
   detail jsonb NOT NULL,
-  explanation text
+  explanation text,
+  explained_by text
 );
+
+ALTER TABLE events ADD COLUMN IF NOT EXISTS explained_by text;
 
 CREATE INDEX IF NOT EXISTS events_study_id_idx ON events (study_id, id);
 

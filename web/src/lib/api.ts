@@ -23,7 +23,7 @@ export interface Study {
   has_protocol: boolean;
 }
 export interface Assumption {
-  id: string; text: string; source_quote?: string | null; why?: string | null;
+  id: string; text: string; source_quote?: string | null; source_quote_origin?: "gemini" | "cohort" | null; why?: string | null;
   check_type: CheckType; params: Record<string, number>;
   status: AssumptionStatus; state: State; state_since: string;
 }

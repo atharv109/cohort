@@ -195,8 +195,8 @@ def db():
 def explain_inline(monkeypatch):
     calls = []
     monkeypatch.setattr(worker, "_submit", lambda fn, *a: fn(*a))
-    monkeypatch.setattr(worker.gemini, "explain_event",
-                        lambda text, detail, planned: calls.append(text) or "Because of the test.")
+    monkeypatch.setattr(worker.gemini, "explain_event_with_source",
+                        lambda text, detail, planned, groups_line="": calls.append(text) or ("Because of the test.", "gemini"))
     monkeypatch.setattr(worker.gemini, "checkin_question", lambda trigger: f"question for {trigger}")
     return calls
 
@@ -261,7 +261,13 @@ def test_valid_days_study_warning_and_recovery(make_study, explain_inline, monke
     assert worker.process_study(study, NOW) == 2
     summary = [e for e in _events(study["id"]) if e["participant_id"] is None]
     assert len(summary) == 1 and summary[0]["severity"] == "warning"
-    assert summary[0]["detail"] == {"state": "warning", "n_warning": 1, "n_evaluated": 5, "below": ["P01"]}
+    assert summary[0]["detail"] == {
+        "state": "warning", "n_warning": 1, "n_evaluated": 5, "below": ["P01"], "min_valid_days": 5,
+        "explanation_inputs": {
+            "assumption_text": "assumption valid_days", "planned_analysis": "two-sample t-test",
+            "groups_line": "Projected completers: Group A 2 of 3, Group B 2 of 2, against a minimum of 12 per group."}}
+    from db import fetch_one
+    assert fetch_one("SELECT explained_by FROM events WHERE id = %s", (summary[0]["id"],))["explained_by"] == "gemini"
     assert summary[0]["explanation"] == "Because of the test."
     assert worker.process_study(study, NOW) == 0
     warned.clear()

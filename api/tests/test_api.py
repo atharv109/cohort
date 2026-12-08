@@ -432,3 +432,62 @@ def test_unknown_study_404s(api):
     assert api.get(f"/studies/{sid}").status_code == 404
     assert api.get(f"/studies/{sid}/export.csv").status_code == 404
     assert api.post(f"/studies/{sid}/protocol", data={"text": "hello"}).status_code == 404
+
+
+def test_protocol_source_quotes_real_buxton(api, monkeypatch):
+    from pathlib import Path
+    protocol = (Path(__file__).parents[1] / "protocols/buxton/2022 Nahmod et al J Urban Health {28935}.methods.txt").read_text(encoding="utf-8")
+    expected = ("No sleep intervals were set on days invalidated by participant removal of the watch for \u2265 4 h, "
+                "removal for \u2265 60 min within 10 min of the start or end of the nighttime sleep interval, or battery/device malfunction.")
+    verbatim = "The length of this interval, in minutes, is the nighttime sleep duration."
+    fake = [
+        {"text": "Off wrist limits", "source_quote": "Do not remove for 60 minutes near sleep", "check_type": "valid_days",
+         "params": {"max_offwrist_min": 240, "edge_offwrist_min": 60, "edge_window_min": 10}},
+        {"text": "Sleep duration", "source_quote": verbatim, "check_type": "manual", "params": {}},
+        {"text": "Absent threshold", "source_quote": "Fabricated 987654 minutes", "why": "Needed for analysis",
+         "check_type": "wear_time", "params": {"min_hours": 987654}},
+    ]
+    monkeypatch.setattr(main.gemini, "extract_assumptions", lambda _: fake)
+    monkeypatch.setattr(main.gemini, "extract_planned_analysis", lambda _: "t-test")
+    sid = _new_study(api)["id"]
+    result = api.post(f"/studies/{sid}/protocol", data={"text": protocol})
+    assert result.status_code == 200, result.text
+    rows = result.json()
+    assert rows[0]["source_quote"] == expected and rows[0]["source_quote_origin"] == "cohort"
+    assert rows[1]["source_quote"] == verbatim and rows[1]["source_quote_origin"] == "gemini"
+    assert rows[2]["source_quote"] is None and rows[2]["source_quote_origin"] is None
+    assert rows[2]["why"] == "Needed for analysis"
+    for route in (f"/studies/{sid}/assumptions", f"/studies/{sid}/overview"):
+        response = api.get(route)
+        assert response.status_code == 200
+        data = response.json()
+        assumptions = data if isinstance(data, list) else data["assumptions"]
+        assert {a["source_quote_origin"] for a in assumptions} == {"cohort", "gemini", None}
+
+
+def test_regeneration_only_fallback_and_snapshot(api, monkeypatch, capsys):
+    import gemini
+    import regen_explanations
+    study = _new_study(api)
+    detail = {"n_warning": 1, "n_evaluated": 2, "below": ["P01"], "min_valid_days": 5,
+              "explanation_inputs": {"assumption_text": "Original", "planned_analysis": "Original analysis",
+                                     "groups_line": "Projected completers: Group A 0 of 1, Group B 1 of 1, against a minimum of 1 per group."}}
+    ids = []
+    for source in (None, "gemini", "fallback"):
+        row = db.fetch_one("INSERT INTO events (study_id, kind, severity, detail, explanation, explained_by) "
+                           "VALUES (%s, 'valid_days', 'warning', %s, 'old', %s) RETURNING id",
+                           (study["id"], db.json(detail), source))
+        ids.append(row["id"])
+    monkeypatch.setattr(gemini.settings, "gemini_api_key", "")
+    regen_explanations.main(["--join-code", study["join_code"]])
+    first = db.fetch_one("SELECT explanation, explained_by FROM events WHERE id = %s", (ids[2],))
+    assert first["explained_by"] == "fallback" and "Group A 0 of 1" in first["explanation"]
+    regen_explanations.main(["--join-code", study["join_code"]])
+    assert db.fetch_one("SELECT explanation, explained_by FROM events WHERE id = %s", (ids[2],)) == first
+    calls = []
+    monkeypatch.setattr(gemini, "explain_event_with_source", lambda *args: calls.append(args) or ("New explanation", "gemini"))
+    regen_explanations.main(["--join-code", study["join_code"]])
+    assert len(calls) == 1 and calls[0] == ("Original", detail, "Original analysis", detail["explanation_inputs"]["groups_line"])
+    assert db.fetch_one("SELECT explanation, explained_by FROM events WHERE id = %s", (ids[2],)) == {"explanation": "New explanation", "explained_by": "gemini"}
+    assert all(db.fetch_one("SELECT explanation FROM events WHERE id = %s", (eid,))["explanation"] == "old" for eid in ids[:2])
+    assert "Retried 1; gemini 1; still fallback 0" in capsys.readouterr().out

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 import db
 import checks
 import gemini
+from source_quotes import normalize_source_quotes
 import inject as inject_mod
 import worker
 from auth import device, require_researcher, require_staff
@@ -271,7 +272,7 @@ def upload_protocol(
         raise HTTPException(422, f"Protocol text exceeds {MAX_PROTOCOL_CHARS} characters")
 
     _study_or_404(study_id)
-    proposed = gemini.extract_assumptions(protocol_text) or []
+    proposed = normalize_source_quotes(gemini.extract_assumptions(protocol_text) or [], protocol_text)
     planned = gemini.extract_planned_analysis(protocol_text) or ""
 
     out = []
@@ -287,13 +288,14 @@ def upload_protocol(
                 continue
             params = a.get("params")
             row = c.execute(
-                """INSERT INTO assumptions (study_id, text, source_quote, why, check_type, params, status)
-                   VALUES (%s, %s, %s, %s, %s, %s, 'proposed')
-                   RETURNING id, text, source_quote, why, check_type, params, status, state, state_since""",
+                """INSERT INTO assumptions (study_id, text, source_quote, source_quote_origin, why, check_type, params, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, 'proposed')
+                   RETURNING id, text, source_quote, source_quote_origin, why, check_type, params, status, state, state_since""",
                 (
                     study_id,
                     a_text,
                     a.get("source_quote"),
+                    a.get("source_quote_origin"),
                     a.get("why"),
                     str(a.get("check_type") or "manual"),
                     db.json(params if isinstance(params, dict) else {}),
@@ -307,7 +309,7 @@ def upload_protocol(
 def list_assumptions(study_id: UUID, _user: dict = Depends(require_staff)):
     _study_or_404(study_id)
     return db.fetch_all(
-        """SELECT id, text, source_quote, why, check_type, params, status, state, state_since
+        """SELECT id, text, source_quote, source_quote_origin, why, check_type, params, status, state, state_since
            FROM assumptions WHERE study_id = %s ORDER BY status, check_type, text""",
         (study_id,),
     )
@@ -321,7 +323,7 @@ def patch_assumption(assumption_id: UUID, body: AssumptionPatch, _user: dict = D
                text = COALESCE(%s::text, text),
                params = COALESCE(%s::jsonb, params)
            WHERE id = %s
-           RETURNING id, study_id, text, source_quote, why, check_type, params, status, state, state_since""",
+           RETURNING id, study_id, text, source_quote, source_quote_origin, why, check_type, params, status, state, state_since""",
         (
             body.status,
             body.text,
@@ -410,7 +412,7 @@ def overview(study_id: UUID, _user: dict = Depends(require_staff)):
         (study_id,),
     )
     assumptions = db.fetch_all(
-        """SELECT id, text, check_type, params, state, state_since, status
+        """SELECT id, text, source_quote, source_quote_origin, why, check_type, params, state, state_since, status
            FROM assumptions WHERE study_id = %s ORDER BY status, check_type, text""",
         (study_id,),
     )

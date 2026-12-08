@@ -161,3 +161,52 @@ def test_generate_fails_over_to_backup_model(monkeypatch):
     monkeypatch.setattr(genai, "Client", FakeClient)
     assert gemini._generate("sys", "user") == "ok"
     assert tried == [gemini.settings.gemini_model, gemini._BACKUP_MODEL]
+
+
+@pytest.mark.parametrize("second_fails", [False, True])
+def test_explanation_retries_429_once(monkeypatch, second_fails):
+    from google import genai
+    from types import SimpleNamespace
+    calls, sleeps = [], []
+    class RateLimited(Exception):
+        code = 429
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1 or second_fails:
+                raise RateLimited("quota")
+            return SimpleNamespace(text="Recovered explanation.")
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(models=FakeModels()))
+    monkeypatch.setattr(gemini.time, "sleep", sleeps.append)
+    text, source = gemini.explain_event_with_source("Wear daily", {}, "t-test")
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert sleeps == [20]
+    assert source == ("fallback" if second_fails else "gemini")
+    assert text
+
+
+def test_extraction_429_does_not_sleep(monkeypatch):
+    from google import genai
+    from types import SimpleNamespace
+    calls = []
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            calls.append(kwargs)
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(models=FakeModels()))
+    monkeypatch.setattr(gemini.time, "sleep", lambda _: pytest.fail("extraction must not sleep"))
+    assert gemini.extract_assumptions("protocol")
+    assert len(calls) == len(set([gemini.settings.gemini_model, gemini._BACKUP_MODEL]))
+
+
+def test_fallback_summary_and_generic_hide_raw_details(monkeypatch):
+    _no_key(monkeypatch)
+    detail = {"n_warning": 2, "n_evaluated": 8, "below": ["'P04'", '"P07"'], "min_valid_days": 5}
+    groups = "Projected completers: Group A 3 of 4, Group B 3 of 4, against a minimum of 3 per group."
+    first = "2 of 8 participants (P04, P07) are on pace to finish below 5 valid days."
+    assert gemini.explain_event_with_source("Valid days", detail, "t-test", groups) == (first + " " + groups, "fallback")
+    assert gemini.explain_event("Valid days", detail, "t-test") == first
+    for raw in ({"label": "P01", "projected": 3, "secret": "RAW"}, {"off_since": "09:00", "state": "warning"}):
+        text = gemini.explain_event("Wear daily", raw, "t-test")
+        assert "t-test" in text and "alert notes" in text
+        assert "RAW" not in text and "projected=" not in text and "state=" not in text

@@ -354,7 +354,7 @@ def process_study(study: dict, now: datetime) -> int:
                 results.append(_res(None, (new_state, {
                     "state": new_state, "n_warning": len(below),
                     "n_evaluated": len(evaluated), "below": below})))
-        plan.append({"a": a, "new_state": new_state,
+        plan.append({"a": a, "new_state": new_state, "results": results,
                      "rows": diff_results(a["id"], results, existing, existing_details)})
 
     # Check-in side effects: decided before the write transaction so Gemini latency stays outside it.
@@ -374,22 +374,47 @@ def process_study(study: dict, now: datetime) -> int:
                 open_pids.add(pid)  # at most one new open check-in per participant per pass
                 checkins.append((pid, trigger, gemini.checkin_question(trigger)))
 
+    # Preserve the original explanation inputs for later regeneration.
+    planned_analysis = study.get("planned_analysis") or ""
+    min_n = next(((a["params"] or {}).get("min_n_per_group", checks.DEFAULT_PARAMS["test_validity"]["min_n_per_group"])
+                  for a in assumptions if a["check_type"] == "test_validity"),
+                 checks.DEFAULT_PARAMS["test_validity"]["min_n_per_group"])
     explain_events = []
     events_written = 0
     with conn() as c:
         for item in plan:
             a = item["a"]
+            groups_line = ""
+            if a["check_type"] == "valid_days":
+                eligible = {r["pid"] for r in item["results"] if r["pid"] is not None
+                            and r["detail"].get("applicable") and r["state"] == "ok"}
+                counts = {g: sum(p["study_group"] == g and p["id"] in eligible
+                                 and not is_dropped_out(p, now) for p in participants) for g in GROUPS}
+                enrolled = {g: sum(p["study_group"] == g for p in participants) for g in GROUPS}
+                groups_line = (f"Projected completers: Group A {counts['A']} of {enrolled['A']}, "
+                               f"Group B {counts['B']} of {enrolled['B']}, "
+                               f"against a minimum of {min_n} per group.")
             for r in item["rows"]:
                 if r["changed"]:
+                    detail = event_detail(r)
+                    needs_explanation = (r["state"] == "broken"
+                                         or (a["check_type"] == "valid_days" and r["pid"] is None))
+                    if needs_explanation:
+                        detail["explanation_inputs"] = {
+                            "assumption_text": a["text"], "planned_analysis": planned_analysis,
+                            "groups_line": groups_line}
+                        if a["check_type"] == "valid_days" and r["pid"] is None:
+                            detail["min_valid_days"] = (a["params"] or {}).get(
+                                "min_valid_days", checks.DEFAULT_PARAMS["valid_days"]["min_valid_days"])
                     ev = c.execute(
                         "INSERT INTO events (time, study_id, assumption_id, participant_id, kind, severity, detail) "
                         "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
                         (now, study["id"], a["id"], r["pid"], a["check_type"], severity_for(r["state"]),
-                         _jsonb(event_detail(r))),
+                         _jsonb(detail)),
                     ).fetchone()
                     events_written += 1
-                    if r["state"] == "broken" or (a["check_type"] == "valid_days" and r["pid"] is None):
-                        explain_events.append((ev["id"], a["text"], event_detail(r)))
+                    if needs_explanation:
+                        explain_events.append((ev["id"], a["text"], detail, groups_line))
             # Refresh completed-day detail even while a valid_days participant stays ok.
             upserts = [r for r in item["rows"] if a["check_type"] == "valid_days"
                        or r["changed"] or r["is_new"] or r["state"] != "ok"]
@@ -410,15 +435,17 @@ def process_study(study: dict, now: datetime) -> int:
             c.execute("INSERT INTO checkins (participant_id, asked_at, trigger, question) VALUES (%s, %s, %s, %s)",
                       (pid, now, trigger, question))
 
-    for event_id, text, detail in explain_events:
-        _submit(_explain_and_store, event_id, text, detail, study.get("planned_analysis") or "")
+    for event_id, text, detail, groups_line in explain_events:
+        _submit(_explain_and_store, event_id, text, detail, planned_analysis, groups_line)
     return events_written
 
 
-def _explain_and_store(event_id: int, assumption_text: str, detail: dict, planned_analysis: str) -> None:
+def _explain_and_store(event_id: int, assumption_text: str, detail: dict, planned_analysis: str,
+                       groups_line: str = "") -> None:
     try:
-        explanation = gemini.explain_event(assumption_text, detail, planned_analysis)
-        execute("UPDATE events SET explanation = %s WHERE id = %s", (explanation, event_id))
+        explanation, source = gemini.explain_event_with_source(assumption_text, detail, planned_analysis, groups_line)
+        execute("UPDATE events SET explanation = %s, explained_by = %s WHERE id = %s",
+                (explanation, source, event_id))
     except Exception:
         log.exception("explanation failed for event %s", event_id)
 

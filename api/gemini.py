@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import re
+import time
 
 from config import settings
 
@@ -109,8 +110,8 @@ _CHECKIN_DEFAULT = "How are you feeling right now, from 1 (poor) to 5 (great)?"
 
 # ---------------------------------------------------------------- helpers
 
-def _generate(system: str, user: str, schema: dict | None = None, *, temperature: float | None = None) -> str:
-    """The single Gemini call. Returns raw text; raises on any failure (callers catch)."""
+def _generate(system: str, user: str, schema: dict | None = None, *, temperature: float | None = None, retry_429: bool = False) -> str:
+    """Return raw text; explanation callers alone opt into one delayed 429 retry."""
     from google import genai
     from google.genai import types
 
@@ -125,12 +126,20 @@ def _generate(system: str, user: str, schema: dict | None = None, *, temperature
         cfg["response_mime_type"] = "application/json"
         cfg["response_schema"] = schema
     last: Exception | None = None
+    retried = False
     for model in dict.fromkeys([settings.gemini_model, _BACKUP_MODEL]):  # primary, then backup
         try:
             resp = client.models.generate_content(
                 model=model, contents=user, config=types.GenerateContentConfig(**cfg))
             return resp.text or ""
         except Exception as e:  # 503 high demand, 429, timeout: try the next model
+            if retry_429 and _is_429(e) and not retried:
+                retried = True
+                time.sleep(20)
+                # Retry this request once; any second failure goes straight to fallback.
+                resp = client.models.generate_content(
+                    model=model, contents=user, config=types.GenerateContentConfig(**cfg))
+                return resp.text or ""
             log.warning("gemini model %s failed: %s", model, str(e)[:120])
             last = e
     raise last
@@ -181,18 +190,26 @@ def _fallback_assumptions() -> list[dict]:
     ]
 
 
-def _fallback_explanation(assumption_text: str, detail: dict, planned_analysis: str) -> str:
+def _is_429(error: Exception) -> bool:
+    return (str(getattr(error, "code", "")) == "429"
+            or str(getattr(error, "status_code", "")) == "429"
+            or re.search(r"\b429\b", str(error)) is not None)
+
+
+def _fallback_explanation(assumption_text: str, detail: dict, planned_analysis: str,
+                          groups_line: str = "") -> str:
     detail = detail if isinstance(detail, dict) else {}
-    facts = ", ".join(f"{k}={v}" for k, v in detail.items() if k != "applicable") or "no further detail"
+    if all(key in detail for key in ("n_warning", "n_evaluated", "below", "min_valid_days")):
+        names = ", ".join(str(name).replace("'", "").replace('"', "") for name in detail["below"])
+        sentence = (f"{detail['n_warning']} of {detail['n_evaluated']} participants ({names}) "
+                    f"are on pace to finish below {detail['min_valid_days']} valid days.")
+        return f"{sentence} {groups_line}".strip()
+    affected = " for the affected participant" if detail.get("label") else ""
     since = detail.get("since") or detail.get("off_since") or detail.get("still_since") or detail.get("last_seen")
     when = f" since {since}" if since else ""
-    analysis = planned_analysis or "the planned analysis"
-    return (
-        f'The assumption "{assumption_text}" no longer holds{when} ({facts}). '
-        f"This threatens {analysis}. "
-        "The usual fix is to contact the affected participants or devices and restore compliance, "
-        "or adjust the plan to the data you will actually have."
-    )
+    return (f'The assumption "{assumption_text}" no longer holds{affected}{when}. '
+            f"This may affect {planned_analysis or 'the planned analysis'}. "
+            "The dashboard shows which participants are affected and their alert notes.")
 
 
 # ---------------------------------------------------------------- public API
@@ -243,22 +260,28 @@ def extract_planned_analysis(protocol_text: str) -> str:
         return ""
 
 
-def explain_event(assumption_text: str, detail: dict, planned_analysis: str) -> str:
+def explain_event(assumption_text: str, detail: dict, planned_analysis: str,
+                  groups_line: str = "") -> str:
+    return explain_event_with_source(assumption_text, detail, planned_analysis, groups_line)[0]
+
+
+def explain_event_with_source(assumption_text: str, detail: dict, planned_analysis: str,
+                              groups_line: str = "") -> tuple[str, str]:
     try:
         if not _has_key():
             raise RuntimeError("GEMINI_API_KEY not set")
         user = (
             f"Assumption: {assumption_text}\n"
             f"Detail: {json.dumps(detail, default=str)}\n"
-            f"Planned analysis: {planned_analysis}"
+            f"Planned analysis: {planned_analysis}\n{groups_line}"
         )
-        text = _strip_markdown(_generate(EXPLAIN_SYSTEM, user))
+        text = _strip_markdown(_generate(EXPLAIN_SYSTEM, user, retry_429=True))
         if not text:
             raise ValueError("empty explanation")
-        return text
+        return text, "gemini"
     except Exception as e:
         log.warning("explain_event falling back: %s", e)
-        return _fallback_explanation(assumption_text, detail, planned_analysis)
+        return _fallback_explanation(assumption_text, detail, planned_analysis, groups_line), "fallback"
 
 
 def checkin_question(trigger: str) -> str:
