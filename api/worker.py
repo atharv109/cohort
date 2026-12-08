@@ -225,6 +225,14 @@ def _res(p: dict | None, out: tuple[str, dict]) -> dict:
 def _participant_results(a: dict, ctx: dict, now: datetime) -> list[dict]:
     ct, params = a["check_type"], a["params"] or {}
     results = []
+    if ct == "valid_days":
+        for p in ctx["active"]:
+            clock = clock_for(p, now)
+            epochs = [{"time": row["time"], "activity": row["activity"], "on_wrist": row["on_skin"]}
+                      for row in ctx["actigraph"].get(p["id"], []) if row["time"] <= clock]
+            out = checks.valid_days(epochs, params, clock)
+            results.append(_res(p, out))
+        return results
     if ct == "wear_time":
         for p in ctx["active"]:
             clock = clock_for(p, now)
@@ -291,6 +299,11 @@ def process_study(study: dict, now: datetime) -> int:
 
     ctx: dict = {"participants": participants, "live": live, "active": active,
                  "band": {}, "phone": {}, "valid_minutes": {}, "trailing": {}, "not_compliant": set()}
+    if "valid_days" in types:
+        # Protocol history has no wall-clock window, including future-dated seeded epochs.
+        ctx["actigraph"] = _fetch_series(
+            [p["id"] for p in participants], "actigraph", "activity, on_skin",
+            datetime.min.replace(tzinfo=timezone.utc))
     if "band_contact" in types:
         ctx["band"] = _fetch_series(live_ids, "band", "on_skin", now - timedelta(seconds=DEFAULT_WINDOW_S))
     if types & {"non_wear_motion", "sampling_rate"}:

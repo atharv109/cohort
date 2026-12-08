@@ -52,8 +52,12 @@ CREATE TABLE IF NOT EXISTS readings (
   mag_std real,
   ir_mean real,
   on_skin boolean,
-  bpm real
+  bpm real,
+  activity int
 );
+
+-- Actigraph rows: source = 'actigraph', activity = activity count, on_skin = on-wrist.
+ALTER TABLE readings ADD COLUMN IF NOT EXISTS activity int;
 
 SELECT create_hypertable('readings', by_range('time'), if_not_exists => TRUE);
 
