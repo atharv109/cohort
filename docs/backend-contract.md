@@ -128,13 +128,16 @@ Per pass, per study, per **approved** assumption with a known check_type:
 6. Side effects: new non_wear_motion warning -> create `checkins` row (trigger `still_60s`) unless one is
    unanswered for that participant; new band_contact warning -> trigger `band_off`. Question from
    `gemini.checkin_question`.
-7. New event with severity `broken`, or a study-level `valid_days` event on any assumption state change
+7. New event with severity `broken`, or a study-level `valid_days` event on any aggregate state or warning-count change
    (including recovery to `ok`, severity `info`) -> explanation generated off the loop (ThreadPoolExecutor) via
    `gemini.explain_event(...)`, then `UPDATE events SET explanation`.
    Only `valid_days` participant-level assumptions emit this additional study-level event:
    `participant_id: null`, `kind: "valid_days"`, detail
    `{state: "ok"|"warning"|"broken", n_warning: int, n_evaluated: int, below: string[]}`.
    `below` contains warned participant labels; evaluated counts applicable participant results.
+   The aggregate is also stored in a `check_states` row with `participant_id = NULL`.
+   `diff_results` compares that row's state and `detail.n_warning`; participant rows still only
+   emit events on state changes. All valid_days details refresh every pass.
    Per-participant `valid_days` notes and alerts are formatted by code, without Gemini.
 `run_once` returns `{"events_written": int}` for tests. Study with no approved assumptions: skip.
 
@@ -157,7 +160,16 @@ Neither imports from routes.
 
 ### GET /studies/{id}/overview
 
-Returns `{study, participants, assumptions, groups}`. Each participant row includes `valid_days`:
+Returns `{study, participants, assumptions, groups, day, replay_until}`.
+`replay_until` is the study's nullable ISO timestamp replay clock. NULL preserves normal seeded/live behavior.
+`day` is the number of completed protocol days for an approved `valid_days` assumption, or null
+without one or without actigraph readings. The anchor is the UTC day-start at `day_cut_hour`
+(default noon) containing the study's earliest actigraph epoch. The effective clock is
+`replay_until` when set, otherwise the latest seeded participant clock (wall time for live participants).
+The header uses this backend `day` and the assumption's `protocol_days` (default 7), so BUX01
+initially shows Day 3 of 7. Other studies keep their calendar-date header.
+
+Each participant row includes `valid_days`:
 the latest check-state detail through an approved `valid_days` assumption belonging to that study,
 or `null` when none exists. Detail is `{applicable: false}` when no epochs can be evaluated;
 otherwise it contains `applicable`, `days`, `valid_so_far`, `days_completed`, `remaining`,
@@ -169,6 +181,22 @@ or a cannot-reach sentence. Unchanged OK `valid_days` check details refresh on e
 
 `GET /studies/{id}/deviations.csv` includes `event_note`, the associated event's `detail.alert`
 text (empty when absent), alongside event kind, severity, time, author, and action.
+
+### POST /studies/{id}/replay/next and /replay/reset
+
+Staff routes (researcher also passes; `AUTH_DISABLED=1` allows local use), no request body.
+404 for an unknown study; 409 without an approved `valid_days` assumption or actigraph readings.
+Both return `{replay_until: ISO timestamp, day: integer, events_written: integer}` after committing
+the clock and running exactly one synchronous `worker.run_once(study_ids=[id])` pass.
+Explanations continue to populate asynchronously through the existing Gemini executor.
+
+`next` sets `replay_until = COALESCE(replay_until, end_of_day_1) + interval '1 day'`.
+`reset` sets it to end of day 1, deletes the study's deviations before its events, deletes check
+states for all of its assumptions, and resets those assumptions to `ok` with `state_since=now()`
+in the same transaction. The following worker pass creates only the day-1 events/states.
+The actigraph fetch retains full protocol history with an upper bound `time <= replay_until`;
+seeded valid-days clocks use `min(last_reading, replay_until)`. Other check types keep their behavior.
+The seed leaves `replay_until` NULL. Replay has no protocol-day clamp.
 
 ### Other routes
 

@@ -1,17 +1,17 @@
 "use client";
 import { memo, useEffect, useRef, useState } from "react";
-import { downloadCsv, injectDropout, resetInject } from "@/lib/api";
+import { downloadCsv, injectDropout, resetInject, replayStudy } from "@/lib/api";
 import { errorText } from "./format";
 import { JoinDialog } from "./JoinDialog";
 
-interface Props { studyId: string; studyName: string; joinCode: string | null; onChanged: () => void }
+interface Props { studyId: string; studyName: string; joinCode: string | null; replay: boolean; onChanged: () => void; onReplayChanged: () => void }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "study";
 
-export const Controls = memo(function Controls({ studyId, studyName, joinCode, onChanged }: Props) {
+export const Controls = memo(function Controls({ studyId, studyName, joinCode, replay, onChanged, onReplayChanged }: Props) {
   const [qr, setQr] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState<"inject" | "reset" | null>(null);
+  const [busy, setBusy] = useState<"inject" | "reset" | "next" | "day1" | null>(null);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
   // A confirmation that nobody answers goes away.
@@ -21,17 +21,25 @@ export const Controls = memo(function Controls({ studyId, studyName, joinCode, o
     return () => clearTimeout(t);
   }, [confirming]);
 
-  async function run(kind: "inject" | "reset") {
+  async function run(kind: "inject" | "reset" | "next" | "day1") {
+    if (busy !== null) return;
     setBusy(kind);
     setConfirming(false);
     setNote(null);
     try {
+      if (kind === "next" || kind === "day1") {
+        const result = await replayStudy(studyId, kind === "next" ? "next" : "reset");
+        setNote({ text: `Showing day ${result.day}.`, bad: false });
+        onReplayChanged();
+        return;
+      }
       if (kind === "inject") await injectDropout(studyId, "B");
       else await resetInject(studyId);
       setNote({ text: kind === "inject" ? "Dropout spike injected in Group B. The checks update within a few seconds." : "Reset done. Stopped participants are back.", bad: false });
       onChanged();
     } catch (e) {
-      setNote({ text: `Could not ${kind === "inject" ? "inject" : "reset"}: ${errorText(e)}`, bad: true });
+      const action = kind === "next" ? "advance day" : kind === "day1" ? "return to day 1" : kind;
+      setNote({ text: `Could not ${action}: ${errorText(e)}`, bad: true });
     } finally {
       setBusy(null);
     }
@@ -40,6 +48,14 @@ export const Controls = memo(function Controls({ studyId, studyName, joinCode, o
   return (
     <div>
       <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
+        {replay && <>
+          <button type="button" className="btn min-h-11" disabled={busy !== null} onClick={() => run("next")}>
+            {busy === "next" ? "Advancing..." : "Next day"}
+          </button>
+          <button type="button" className="btn btn--ghost min-h-11" disabled={busy !== null} onClick={() => run("day1")}>
+            {busy === "day1" ? "Resetting..." : "Back to day 1"}
+          </button>
+        </>}
         <button type="button" className="btn min-h-11 w-full lg:w-auto" disabled={!joinCode} onClick={() => setQr(true)}>Join by QR</button>
         <ExportMenu studyId={studyId} base={slug(studyName)} />
         <span className="mx-1! hidden h-8 w-px bg-ink/20 lg:block" aria-hidden="true" />

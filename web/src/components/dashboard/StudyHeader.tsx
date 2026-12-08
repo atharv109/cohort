@@ -12,6 +12,8 @@ export const StudyHeader = memo(function StudyHeader({ overview, joinCode, stamp
   const { study, participants, assumptions } = overview;
   const local = useLocal();
   const approved = assumptions.filter((a) => a.status === "approved");
+  const validDays = approved.find((a) => a.check_type === "valid_days");
+  const protocolTotal = validDays?.params.protocol_days ?? 7;
   const broken = approved.filter((a) => a.state === "broken").length;
   const worst = worstState(assumptions);
 
@@ -36,7 +38,7 @@ export const StudyHeader = memo(function StudyHeader({ overview, joinCode, stamp
           <h1 className="display text-[length:clamp(1.9rem,1.1rem+2.8vw,3.4rem)]! [overflow-wrap:anywhere]">{study.name}</h1>
           <p className="mono mt-3! flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
             <span>{dateRange(study.start_date, study.end_date, local)}</span>
-            <span className="font-semibold"><DayText start={study.start_date} end={study.end_date} /></span>
+            <span className="font-semibold">{validDays ? <>Day {overview.day ?? 0} of {protocolTotal}</> : <DayText start={study.start_date} end={study.end_date} />}</span>
             <span>{participants.length} participants</span>
             {joinCode && <span><span className="muted">join code </span><span className="font-semibold tracking-[0.08em]">{joinCode}</span></span>}
             <span className="flex items-center gap-2">
@@ -44,9 +46,15 @@ export const StudyHeader = memo(function StudyHeader({ overview, joinCode, stamp
             </span>
           </p>
           <p className="mt-2!"><StreamStatus participants={participants} /></p>
-          <DayBar start={study.start_date} end={study.end_date} />
+          {validDays ? (
+            <div className="mt-3! flex max-w-[28rem] gap-[3px]" aria-hidden="true">
+              {Array.from({ length: protocolTotal }, (_, i) => (
+                <span key={i} className={`h-[5px] flex-1 ${i < (overview.day ?? 0) ? "bg-ink" : "bg-ink/15"}`} />
+              ))}
+            </div>
+          ) : <DayBar start={study.start_date} end={study.end_date} />}
         </div>
-        <div className="lg:justify-self-end">{children}</div>
+        <div className="lg:justify-self-end lg:max-w-[440px]">{children}</div>
       </div>
     </header>
   );

@@ -40,6 +40,8 @@ export interface Participant {
 }
 export interface GroupCounts { enrolled: number; active: number; withdrawn: number; stopped: number }
 export interface Overview {
+  day: number | null;
+  replay_until: string | null;
   study: { id: string; name: string; start_date: string; end_date: string; target_n: number; planned_analysis: string | null };
   participants: Participant[];
   assumptions: Pick<Assumption, "id" | "text" | "check_type" | "params" | "state" | "state_since" | "status">[];
@@ -124,6 +126,8 @@ export const listAssumptions = (id: string) => staff<Assumption[]>(`/studies/${i
 export const patchAssumption = (id: string, b: { status?: AssumptionStatus; text?: string; params?: Record<string, number> }) =>
   staff<Assumption & { study_id: string }>(`/assumptions/${id}`, { method: "PATCH", body: json(b) });
 export const getOverview = (id: string) => staff<Overview>(`/studies/${id}/overview`);
+export const replayStudy = (id: string, action: "next" | "reset") =>
+  staff<{ replay_until: string; day: number; events_written: number }>(`/studies/${id}/replay/${action}`, { method: "POST" });
 export const getSeries = (studyId: string, participantId: string, minutes = 60) =>
   staff<SeriesPoint[]>(`/studies/${studyId}/series?participant=${participantId}&minutes=${minutes}`);
 /** `since` is the last event id you have; returns events with a larger id, ascending. */

@@ -14,8 +14,11 @@ CREATE TABLE IF NOT EXISTS studies (
   owner_sub text NOT NULL,
   protocol_text text,
   planned_analysis text,                   -- from protocol, fed to explanation prompt
+  replay_until timestamptz,
   created_at timestamptz DEFAULT now()
 );
+
+ALTER TABLE studies ADD COLUMN IF NOT EXISTS replay_until timestamptz;
 
 CREATE TABLE IF NOT EXISTS assumptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

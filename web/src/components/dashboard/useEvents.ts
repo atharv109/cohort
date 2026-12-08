@@ -18,10 +18,11 @@ interface Store {
   lastFull: number;
   baseline: number | null;
   feed: EventFeed | null;
+  reload: boolean;
 }
 
 function createStore(initial: { events: EventRow[]; at: number } | null | undefined): Store {
-  const s: Store = { rows: new Map(), seenAt: new Map(), lastFull: 0, baseline: null, feed: null };
+  const s: Store = { rows: new Map(), seenAt: new Map(), lastFull: 0, baseline: null, feed: null, reload: false };
   if (initial) {
     let max = 0;
     for (const e of initial.events) {
@@ -52,8 +53,17 @@ export function useEvents(studyId: string, initial?: { events: EventRow[]; at: n
     // Fast path: only events newer than the last one we hold (every 2 s).
     // Slow path: when an explanation is pending, re-read from the oldest pending event (every ~5 s) and merge by id.
     const full = maxId === 0 || (minPending !== Infinity && now - st.lastFull >= FULL_REFRESH_MS);
-    const since = maxId === 0 ? 0 : full ? minPending - 1 : maxId;
-    const fresh = await getEvents(studyId, since);
+    const reload = st.reload;
+    st.reload = false;
+    const since = reload || maxId === 0 ? 0 : full ? minPending - 1 : maxId;
+    let fresh: EventRow[];
+    try {
+      fresh = await getEvents(studyId, since);
+    } catch (error) {
+      if (reload) st.reload = true;
+      throw error;
+    }
+    if (reload) { rows.clear(); st.seenAt.clear(); }
     if (full) st.lastFull = now;
     for (const e of fresh) {
       rows.set(e.id, e);
@@ -68,8 +78,10 @@ export function useEvents(studyId: string, initial?: { events: EventRow[]; at: n
   }, [studyId]);
 
   const poll = usePoll(fetcher, 2000, studyId, true, undefined, initial && seed.feed ? { data: seed.feed, at: initial.at } : null);
+  const { refresh: refreshPoll } = poll;
+  const reload = useCallback(() => { store.current.reload = true; refreshPoll(); }, [refreshPoll]);
   const awaiting = useCallback((e: EventRow, now: number) => isAwaitingExplanation(e, store.current.seenAt.get(e.id) ?? now, now), []);
-  return { ...poll, awaiting };
+  return { ...poll, reload, awaiting };
 }
 
 function isAwaitingExplanation(e: EventRow, seen: number, now: number) {

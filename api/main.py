@@ -4,7 +4,7 @@ import io
 import logging
 import secrets
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal, Optional
 from uuid import UUID
 
@@ -16,8 +16,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 import db
+import checks
 import gemini
 import inject as inject_mod
+import worker
 from auth import device, require_researcher, require_staff
 from config import settings
 
@@ -334,6 +336,59 @@ def patch_assumption(assumption_id: UUID, body: AssumptionPatch, _user: dict = D
 
 # ---------------------------------------------------------------- dashboard reads
 
+def _valid_days_assumption(study_id):
+    return db.fetch_one(
+        "SELECT params FROM assumptions WHERE study_id = %s AND status = 'approved' "
+        "AND check_type = 'valid_days' ORDER BY id LIMIT 1", (study_id,))
+
+
+def _actigraphy_start(study_id, assumption):
+    first = db.fetch_one(
+        "SELECT min(r.time) AS first FROM readings r JOIN participants p ON p.id = r.participant_id "
+        "WHERE p.study_id = %s AND r.source = 'actigraph'", (study_id,))["first"]
+    if first is None:
+        return None
+    hour = (assumption["params"] or {}).get("day_cut_hour", checks.DEFAULT_PARAMS["valid_days"]["day_cut_hour"])
+    return checks._day_start(first.astimezone(timezone.utc), hour)
+
+
+def _replay(study_id, reset):
+    _study_or_404(study_id)
+    assumption = _valid_days_assumption(study_id)
+    if assumption is None:
+        raise HTTPException(409, "Replay requires an approved valid_days assumption")
+    start = _actigraphy_start(study_id, assumption)
+    if start is None:
+        raise HTTPException(409, "Replay requires actigraph readings")
+    day_one = start + timedelta(days=1)
+    with db.conn() as c:
+        if reset:
+            until = c.execute("UPDATE studies SET replay_until = %s WHERE id = %s RETURNING replay_until",
+                              (day_one, study_id)).fetchone()["replay_until"]
+            c.execute("DELETE FROM deviations WHERE study_id = %s", (study_id,))
+            c.execute("DELETE FROM events WHERE study_id = %s", (study_id,))
+            c.execute("DELETE FROM check_states WHERE assumption_id IN "
+                      "(SELECT id FROM assumptions WHERE study_id = %s)", (study_id,))
+            c.execute("UPDATE assumptions SET state = 'ok', state_since = now() WHERE study_id = %s",
+                      (study_id,))
+        else:
+            until = c.execute(
+                "UPDATE studies SET replay_until = COALESCE(replay_until, %s) + interval '1 day' "
+                "WHERE id = %s RETURNING replay_until", (day_one, study_id)).fetchone()["replay_until"]
+    result = worker.run_once(study_ids=[study_id])
+    return {"replay_until": until, "day": (until - start).days, **result}
+
+
+@app.post("/studies/{study_id}/replay/next")
+def replay_next(study_id: UUID, _user: dict = Depends(require_staff)):
+    return _replay(study_id, reset=False)
+
+
+@app.post("/studies/{study_id}/replay/reset")
+def replay_reset(study_id: UUID, _user: dict = Depends(require_staff)):
+    return _replay(study_id, reset=True)
+
+
 @app.get("/studies/{study_id}/overview")
 def overview(study_id: UUID, _user: dict = Depends(require_staff)):
     study = _study_or_404(study_id)
@@ -359,6 +414,15 @@ def overview(study_id: UUID, _user: dict = Depends(require_staff)):
            FROM assumptions WHERE study_id = %s ORDER BY status, check_type, text""",
         (study_id,),
     )
+    day = None
+    valid = next((a for a in assumptions if a["status"] == "approved" and a["check_type"] == "valid_days"), None)
+    if valid is not None:
+        start = _actigraphy_start(study_id, valid)
+        if start is not None:
+            now = datetime.now(timezone.utc)
+            effective = study.get("replay_until") or max(
+                (worker.clock_for({**p, "last_reading": p["last_seen"]}, now) for p in participants), default=now)
+            day = max(0, (effective - start).days)
     groups = {g: {"enrolled": 0, "active": 0, "withdrawn": 0, "stopped": 0} for g in ("A", "B")}
     for p in participants:
         g = groups.get(p["group"])
@@ -372,6 +436,8 @@ def overview(study_id: UUID, _user: dict = Depends(require_staff)):
         else:
             g["active"] += 1
     return {
+        "day": day,
+        "replay_until": study.get("replay_until"),
         "study": {
             "id": study["id"],
             "name": study["name"],

@@ -47,10 +47,10 @@ def is_live(p: dict) -> bool:
     return not p.get("is_seeded") and p.get("status") == "active" and p.get("stopped_at") is None
 
 
-def clock_for(p: dict, now: datetime) -> datetime:
-    """Seeded participants run on a frozen clock = their latest reading time."""
+def clock_for(p: dict, now: datetime, replay_until: datetime | None = None) -> datetime:
+    """Seeded participants freeze at their last reading, capped by an optional replay clock."""
     if p.get("is_seeded") and p.get("last_reading") is not None:
-        return p["last_reading"]
+        return min(p["last_reading"], replay_until) if replay_until else p["last_reading"]
     return now
 
 
@@ -135,13 +135,18 @@ def with_stale_resets(results: list[dict], existing: dict, a_id) -> list[dict]:
     return results + extra
 
 
-def diff_results(a_id, results: list[dict], existing: dict) -> list[dict]:
+def diff_results(a_id, results: list[dict], existing: dict, existing_details: dict | None = None) -> list[dict]:
     """Annotate each result with prev state and whether it changed. A missing prior row counts as ok,
     so a first-ever ok evaluation stores a row but writes no event."""
     out = []
     for r in results:
         prev = existing.get((a_id, r["pid"]))
-        out.append({**r, "prev": prev, "changed": (prev or "ok") != r["state"], "is_new": prev is None})
+        changed = (prev or "ok") != r["state"]
+        # Only valid_days aggregate rows carry n_warning. Participant detail changes stay silent.
+        if r["pid"] is None and "n_warning" in r["detail"] and prev is not None:
+            old_detail = (existing_details or {}).get((a_id, None), {})
+            changed |= old_detail.get("n_warning") != r["detail"]["n_warning"]
+        out.append({**r, "prev": prev, "changed": changed, "is_new": prev is None})
     return out
 
 
@@ -158,13 +163,15 @@ def _jsonb(value) -> Jsonb:
 
 # --------------------------------------------------------------------------- reads (bulk, per study)
 
-def _fetch_series(pids: list, source: str, cols: str, since: datetime) -> dict:
+def _fetch_series(pids: list, source: str, cols: str, since: datetime,
+                  until: datetime | None = None) -> dict:
     if not pids:
         return {}
     rows = fetch_all(
         f"SELECT participant_id, time, {cols} FROM readings "
-        "WHERE participant_id = ANY(%s) AND source = %s AND time > %s ORDER BY time",
-        (pids, source, since),
+        "WHERE participant_id = ANY(%s) AND source = %s AND time > %s "
+        + ("AND time <= %s " if until is not None else "") + "ORDER BY time",
+        (pids, source, since, until) if until is not None else (pids, source, since),
     )
     return group_by_pid(rows)
 
@@ -227,7 +234,7 @@ def _participant_results(a: dict, ctx: dict, now: datetime) -> list[dict]:
     results = []
     if ct == "valid_days":
         for p in ctx["active"]:
-            clock = clock_for(p, now)
+            clock = clock_for(p, now, ctx.get("replay_until"))
             epochs = [{"time": row["time"], "activity": row["activity"], "on_wrist": row["on_skin"]}
                       for row in ctx["actigraph"].get(p["id"], []) if row["time"] <= clock]
             out = checks.valid_days(epochs, params, clock)
@@ -300,10 +307,11 @@ def process_study(study: dict, now: datetime) -> int:
     ctx: dict = {"participants": participants, "live": live, "active": active,
                  "band": {}, "phone": {}, "valid_minutes": {}, "trailing": {}, "not_compliant": set()}
     if "valid_days" in types:
+        ctx["replay_until"] = study.get("replay_until")
         # Protocol history has no wall-clock window, including future-dated seeded epochs.
         ctx["actigraph"] = _fetch_series(
             [p["id"] for p in participants], "actigraph", "activity, on_skin",
-            datetime.min.replace(tzinfo=timezone.utc))
+            datetime.min.replace(tzinfo=timezone.utc), until=ctx["replay_until"])
     if "band_contact" in types:
         ctx["band"] = _fetch_series(live_ids, "band", "on_skin", now - timedelta(seconds=DEFAULT_WINDOW_S))
     if types & {"non_wear_motion", "sampling_rate"}:
@@ -317,10 +325,12 @@ def process_study(study: dict, now: datetime) -> int:
         ctx["trailing"] = _fetch_trailing_minutes(
             [p["id"] for p in active if p.get("is_seeded") and p.get("last_reading") is not None])
 
+    stored = fetch_all("SELECT assumption_id, participant_id, state, detail FROM check_states "
+                       "WHERE assumption_id = ANY(%s)", ([a["id"] for a in assumptions],))
+    existing_details = {(r["assumption_id"], r["participant_id"]): r["detail"] for r in stored}
     existing = {
         (r["assumption_id"], r["participant_id"]): r["state"]
-        for r in fetch_all("SELECT assumption_id, participant_id, state FROM check_states "
-                           "WHERE assumption_id = ANY(%s)", ([a["id"] for a in assumptions],))
+        for r in stored
     }
 
     # Participant-level first (wear_time / data_gap feed compliance), then study-level.
@@ -338,7 +348,14 @@ def process_study(study: dict, now: datetime) -> int:
             warn_by_check[a["check_type"]] |= warn
             new_state = aggregate_state(len(warn), len(results))
             results = with_stale_resets(results, existing, a["id"])
-        plan.append({"a": a, "new_state": new_state, "rows": diff_results(a["id"], results, existing)})
+            if a["check_type"] == "valid_days":
+                evaluated = [r for r in results if r["detail"].get("applicable")]
+                below = sorted(r["label"] for r in evaluated if r["state"] != "ok")
+                results.append(_res(None, (new_state, {
+                    "state": new_state, "n_warning": len(below),
+                    "n_evaluated": len(evaluated), "below": below})))
+        plan.append({"a": a, "new_state": new_state,
+                     "rows": diff_results(a["id"], results, existing, existing_details)})
 
     # Check-in side effects: decided before the write transaction so Gemini latency stays outside it.
     wanted = []
@@ -371,7 +388,7 @@ def process_study(study: dict, now: datetime) -> int:
                          _jsonb(event_detail(r))),
                     ).fetchone()
                     events_written += 1
-                    if r["state"] == "broken":
+                    if r["state"] == "broken" or (a["check_type"] == "valid_days" and r["pid"] is None):
                         explain_events.append((ev["id"], a["text"], event_detail(r)))
             # Refresh completed-day detail even while a valid_days participant stays ok.
             upserts = [r for r in item["rows"] if a["check_type"] == "valid_days"
@@ -387,18 +404,6 @@ def process_study(study: dict, now: datetime) -> int:
                     [(a["id"], r["pid"], r["state"], now, _jsonb(r["detail"])) for r in upserts],
                 )
             if item["new_state"] != a["state"]:
-                if a["check_type"] == "valid_days":
-                    evaluated = [r for r in item["rows"] if r["detail"].get("applicable")]
-                    below = sorted(r["label"] for r in evaluated if r["state"] != "ok")
-                    detail = {"state": item["new_state"], "n_warning": len(below),
-                              "n_evaluated": len(evaluated), "below": below}
-                    ev = c.execute(
-                        "INSERT INTO events (time, study_id, assumption_id, participant_id, kind, severity, detail) "
-                        "VALUES (%s, %s, %s, NULL, 'valid_days', %s, %s) RETURNING id",
-                        (now, study["id"], a["id"], severity_for(item["new_state"]), _jsonb(detail)),
-                    ).fetchone()
-                    events_written += 1
-                    explain_events.append((ev["id"], a["text"], detail))
                 c.execute("UPDATE assumptions SET state = %s, state_since = %s WHERE id = %s",
                           (item["new_state"], now, a["id"]))
         for pid, trigger, question in checkins:

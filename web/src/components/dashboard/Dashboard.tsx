@@ -41,8 +41,10 @@ export default function Dashboard({ studyId, initial }: { studyId: string; initi
 
   const { refresh: refreshOverview } = overview;
   const { refresh: refreshEvents } = events;
+  const { reload: reloadEvents } = events;
   const { refresh: refreshDevs } = devs;
   const refreshAll = useCallback(() => { refreshOverview(); refreshEvents(); refreshDevs(); }, [refreshOverview, refreshEvents, refreshDevs]);
+  const refreshReplay = useCallback(() => { refreshOverview(); reloadEvents(); refreshDevs(); }, [refreshOverview, reloadEvents, refreshDevs]);
   const onAddDeviation = useCallback(async (eventId: number, action: string) => {
     await addDeviation(studyId, { event_id: eventId, action_taken: action });
     refreshDevs();
@@ -73,7 +75,9 @@ export default function Dashboard({ studyId, initial }: { studyId: string; initi
           />
         )}
         <StudyHeader overview={data} joinCode={joinCode} stamp={overview.stamp} offline={overview.error != null}>
-          <Controls studyId={studyId} studyName={data.study.name} joinCode={joinCode} onChanged={refreshAll} />
+          <Controls studyId={studyId} studyName={data.study.name} joinCode={joinCode}
+            replay={data.assumptions.some((a) => a.status === "approved" && a.check_type === "valid_days")}
+            onChanged={refreshAll} onReplayChanged={refreshReplay} />
         </StudyHeader>
 
         {/* One grid. Phone order is source order: channels, feed, chart, tiles, balance. From xl the feed is a sticky right column. */}

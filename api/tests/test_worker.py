@@ -38,6 +38,24 @@ def test_clock_for_freezes_seeded_only():
     assert worker.clock_for(P(is_seeded=True), NOW) == NOW
 
 
+def test_replay_clock_caps_seeded_only():
+    until = NOW - timedelta(days=2)
+    assert worker.clock_for(P(is_seeded=True, last_reading=NOW), NOW, until) == until
+    older = until - timedelta(days=1)
+    assert worker.clock_for(P(is_seeded=True, last_reading=older), NOW, until) == older
+    assert worker.clock_for(P(last_reading=NOW), NOW, until) == NOW
+
+
+def test_valid_days_count_diff_ignores_participant_detail_changes():
+    aid, pid = uuid.uuid4(), uuid.uuid4()
+    existing = {(aid, None): "warning", (aid, pid): "warning"}
+    summary = {"pid": None, "state": "warning", "detail": {"n_warning": 3, "n_evaluated": 20}}
+    participant = {"pid": pid, "state": "warning", "detail": {"cannot_reach": True}}
+    rows = worker.diff_results(aid, [summary, participant], existing, {(aid, None): {"n_warning": 2}})
+    assert [r["changed"] for r in rows] == [True, False]
+    assert not worker.diff_results(aid, [summary], existing, {(aid, None): {"n_warning": 3}})[0]["changed"]
+
+
 def test_dropped_out_rules():
     old = NOW - timedelta(hours=25)
     recent = NOW - timedelta(hours=1)
@@ -251,8 +269,70 @@ def test_valid_days_study_warning_and_recovery(make_study, explain_inline, monke
     summary = [e for e in _events(study["id"]) if e["participant_id"] is None]
     assert summary[-1]["severity"] == "info" and summary[-1]["detail"]["state"] == "ok"
     assert summary[-1]["detail"]["below"] == [] and len(explain_inline) == 2
-    details = fetch_all("SELECT detail FROM check_states WHERE assumption_id = %s", (aids["valid_days"],))
+    details = fetch_all("SELECT detail FROM check_states WHERE assumption_id = %s AND participant_id IS NOT NULL",
+                        (aids["valid_days"],))
     assert all(row["detail"]["days_completed"] == 4 for row in details)
+
+
+def test_replay_api_day_by_day_and_reset(make_study, explain_inline, monkeypatch):
+    import auth
+    import db as database
+    import main
+    import seed_actigraphy
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(auth.settings, "auth_disabled", True)
+    study, aids, pids = make_study(["valid_days"], n_seeded=20)
+    sid = study["id"]
+    start = seed_actigraphy.first_noon(NOW)
+    with database.conn() as c:
+        with c.cursor().copy("COPY readings (time, participant_id, source, n, mag_mean, mag_std, "
+                             "ir_mean, on_skin, bpm, activity) FROM STDIN") as copy:
+            for row in seed_actigraphy.generate_readings(pids, NOW):
+                copy.write_row(row)
+    client = TestClient(main.app)
+    assert client.get(f"/studies/{sid}/overview").json()["day"] == 3
+    assert database.fetch_one("SELECT replay_until FROM studies WHERE id = %s", (sid,))["replay_until"] is None
+
+    expected_warned = [{"P09", "P17"}, {"P04", "P09", "P17"}, {"P04", "P09", "P13", "P17"}]
+    previous = set()
+    for day, (action, warned) in enumerate(zip(["reset", "next", "next"], expected_warned), 1):
+        before = {e["id"] for e in _events(sid)}
+        response = client.post(f"/studies/{sid}/replay/{action}")
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["day"] == day and result["events_written"] == (3 if day == 1 else 2)
+        assert datetime.fromisoformat(result["replay_until"]) == start + timedelta(days=day)
+        ov = client.get(f"/studies/{sid}/overview").json()
+        assert ov["day"] == day and ov["replay_until"] == result["replay_until"]
+        assert {p["label"] for p in ov["participants"] if p["state"] == "warning"} == warned
+        assert ov["assumptions"][0]["state"] == "warning"
+        fresh = [e for e in _events(sid) if e["id"] not in before]
+        assert {e["detail"]["label"] for e in fresh if e["participant_id"]} == warned - previous
+        summary = [e for e in fresh if e["participant_id"] is None]
+        assert len(summary) == 1 and summary[0]["explanation"] == "Because of the test."
+        assert summary[0]["detail"]["n_warning"] == len(warned)
+        assert summary[0]["detail"]["n_evaluated"] == 20
+        p17 = next(p for p in ov["participants"] if p["label"] == "P17")["valid_days"]
+        assert p17["cannot_reach"] == (day == 3) and p17["max_possible"] == 7 - day
+        assert worker.run_once(study_ids=[sid])["events_written"] == 0
+        previous = warned
+
+    old_events = _events(sid)
+    database.execute("INSERT INTO deviations (study_id, event_id, action_taken) VALUES (%s, %s, 'test')",
+                     (sid, old_events[-1]["id"]))
+    assert client.post(f"/studies/{sid}/replay/reset").json()["events_written"] == 3
+    events = _events(sid)
+    assert len(events) == 3 and not {e["id"] for e in events} & {e["id"] for e in old_events}
+    assert {e["detail"]["label"] for e in events if e["participant_id"]} == expected_warned[0]
+    assert not database.fetch_all("SELECT id FROM deviations WHERE study_id = %s", (sid,))
+
+    # First next without a replay clock starts at end of day 2, as specified.
+    database.execute("UPDATE studies SET replay_until = NULL WHERE id = %s", (sid,))
+    assert client.post(f"/studies/{sid}/replay/next").json()["day"] == 2
+    database.execute("UPDATE assumptions SET status = 'rejected' WHERE id = %s", (aids["valid_days"],))
+    assert client.post(f"/studies/{sid}/replay/reset").status_code == 409
+    assert client.post(f"/studies/{uuid.uuid4()}/replay/next").status_code == 404
 
 
 def _insert_readings(pid, source, secs_ago, **cols):
