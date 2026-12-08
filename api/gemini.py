@@ -109,7 +109,7 @@ _CHECKIN_DEFAULT = "How are you feeling right now, from 1 (poor) to 5 (great)?"
 
 # ---------------------------------------------------------------- helpers
 
-def _generate(system: str, user: str, schema: dict | None = None) -> str:
+def _generate(system: str, user: str, schema: dict | None = None, *, temperature: float | None = None) -> str:
     """The single Gemini call. Returns raw text; raises on any failure (callers catch)."""
     from google import genai
     from google.genai import types
@@ -119,6 +119,8 @@ def _generate(system: str, user: str, schema: dict | None = None) -> str:
     # Short timeout: a busy model (503 / hang) should fail over fast, not stall a live demo.
     client = genai.Client(api_key=settings.gemini_api_key, http_options=types.HttpOptions(timeout=_TIMEOUT_MS))
     cfg = {"system_instruction": system}
+    if temperature is not None:
+        cfg["temperature"] = temperature
     if schema is not None:
         cfg["response_mime_type"] = "application/json"
         cfg["response_schema"] = schema
@@ -221,7 +223,7 @@ def extract_assumptions(protocol_text: str) -> list[dict]:
     try:
         if not _has_key():
             raise RuntimeError("GEMINI_API_KEY not set")
-        raw = _generate(EXTRACT_SYSTEM, protocol_text, _ASSUMPTION_SCHEMA)
+        raw = _generate(EXTRACT_SYSTEM, protocol_text, _ASSUMPTION_SCHEMA, temperature=0)
         return _validate_assumptions(json.loads(_strip_fences(raw)))
     except Exception as e:
         log.warning("extract_assumptions falling back: %s", e)

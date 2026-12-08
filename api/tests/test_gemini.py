@@ -111,7 +111,8 @@ def test_pdf_to_text_junk():
     assert gemini.pdf_to_text(b"") == ""
 
 
-def test_generate_builds_config_without_network(monkeypatch):
+@pytest.mark.parametrize("temperature", [None, 0])
+def test_generate_builds_config_without_network(monkeypatch, temperature):
     # Real config construction (schema accepted by SDK) with the client stubbed out.
     from google import genai
 
@@ -131,9 +132,10 @@ def test_generate_builds_config_without_network(monkeypatch):
             self.models = FakeModels()
 
     monkeypatch.setattr(genai, "Client", FakeClient)
-    assert gemini._generate("sys", "user", gemini._ASSUMPTION_SCHEMA) == "[]"
+    assert gemini._generate("sys", "user", gemini._ASSUMPTION_SCHEMA, temperature=temperature) == "[]"
     assert seen["config"].response_mime_type == "application/json"
     assert seen["config"].system_instruction == "sys"
+    assert seen["config"].temperature == temperature
 
 
 def test_generate_fails_over_to_backup_model(monkeypatch):
