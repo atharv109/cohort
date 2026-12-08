@@ -17,11 +17,11 @@ def ago(s):
 def test_exports():
     assert checks.CHECK_TYPES == [
         "band_contact", "non_wear_motion", "data_gap", "sampling_rate", "wear_time",
-        "group_balance", "dropout_projection", "test_validity",
+        "group_balance", "dropout_projection", "test_validity", "valid_days",
     ]
-    assert checks.PARTICIPANT_LEVEL == set(checks.CHECK_TYPES[:5])
-    assert checks.STUDY_LEVEL == set(checks.CHECK_TYPES[5:])
-    assert set(checks.DEFAULT_PARAMS) == set(checks.CHECK_TYPES)
+    assert checks.PARTICIPANT_LEVEL == set(checks.CHECK_TYPES[:5]) | {"valid_days"}
+    assert checks.STUDY_LEVEL == set(checks.CHECK_TYPES[5:-1])
+    assert set(checks.DEFAULT_PARAMS) == set(checks.CHECK_TYPES) | {"actigraphy_day"}
     assert checks.DEFAULT_PARAMS["band_contact"] == {"min_seconds": 5}
     assert checks.DEFAULT_PARAMS["non_wear_motion"] == {"threshold": 0.006, "window_s": 60, "min_coverage": 0.8}
     assert checks.DEFAULT_PARAMS["data_gap"] == {"max_gap_s": 30}

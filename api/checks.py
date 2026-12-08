@@ -5,9 +5,9 @@ Every check returns (state, detail); detail is JSON-serialisable and has "applic
 from datetime import timedelta
 
 CHECK_TYPES = ["band_contact", "non_wear_motion", "data_gap", "sampling_rate", "wear_time",
-               "group_balance", "dropout_projection", "test_validity"]
-PARTICIPANT_LEVEL = set(CHECK_TYPES[:5])
-STUDY_LEVEL = set(CHECK_TYPES[5:])
+               "group_balance", "dropout_projection", "test_validity", "valid_days"]
+PARTICIPANT_LEVEL = set(CHECK_TYPES[:5]) | {"valid_days"}
+STUDY_LEVEL = set(CHECK_TYPES[5:-1])
 
 DEFAULT_PARAMS = {
     "band_contact": {"min_seconds": 5},
@@ -18,6 +18,14 @@ DEFAULT_PARAMS = {
     "group_balance": {"max_gap_points": 20, "ratio_min": 0.67, "ratio_max": 1.5},
     "dropout_projection": {},  # target_n is required, comes from the assumption
     "test_validity": {"min_n_per_group": 12},
+    "actigraphy_day": {"day_cut_hour": 12, "max_offwrist_min": 240,
+                       "edge_offwrist_min": 60, "edge_window_min": 10,
+                       "malfunction_const_min": 60, "wake_count": 10,
+                       "quiet_epochs": 5, "min_sleep_h": 3},
+    "valid_days": {"protocol_days": 7, "min_valid_days": 5, "day_cut_hour": 12,
+                   "max_offwrist_min": 240, "edge_offwrist_min": 60,
+                   "edge_window_min": 10, "malfunction_const_min": 60,
+                   "wake_count": 10, "quiet_epochs": 5, "min_sleep_h": 3},
 }
 
 
@@ -27,6 +35,132 @@ def _p(check, params):
 
 def _na():
     return "ok", {"applicable": False}
+
+
+def _day_start(time, hour):
+    start = time.replace(hour=hour, minute=0, second=0, microsecond=0)
+    return start if time >= start else start - timedelta(days=1)
+
+
+def cut_days(epochs, params):
+    """Group datetime epochs by the date on which their noon-to-noon day starts."""
+    hour = _p("actigraphy_day", params)["day_cut_hour"]
+    days = {}
+    for epoch in sorted(epochs, key=lambda e: e["time"]):
+        date = _day_start(epoch["time"], hour).date().isoformat()
+        days.setdefault(date, []).append(epoch)
+    return days
+
+
+def _sleep_interval(ordered, p):
+    """Merge quiet epochs across short active gaps; never bridge missing/off-wrist data."""
+    step = timedelta(seconds=30)
+    intervals = []
+    start = end = previous = None
+    active = 0
+    for epoch in ordered:
+        time = epoch["time"]
+        if (previous is not None and time != previous + step) or not epoch["on_wrist"]:
+            if start is not None:
+                intervals.append((start, end))
+            start = end = None
+            active = 0
+        if epoch["on_wrist"]:
+            if epoch["activity"] <= p["wake_count"]:
+                if start is None:
+                    start = time
+                end = time + step
+                active = 0
+            elif start is not None:
+                active += 1
+                if active > p["quiet_epochs"]:
+                    intervals.append((start, end))
+                    start = end = None
+                    active = 0
+        previous = time
+    if start is not None:
+        intervals.append((start, end))
+    candidates = [(start, end) for start, end in intervals
+                  if (start.hour >= 18 or start.hour < 6)
+                  and end - start >= timedelta(hours=p["min_sleep_h"])]
+    return max(candidates, key=lambda pair: pair[1] - pair[0], default=(None, None))
+
+
+def actigraphy_day(epochs, params, now):
+    """Evaluate one already-cut day of datetime epochs, each covering 30 seconds."""
+    p = _p("actigraphy_day", params)
+    ordered = sorted(epochs, key=lambda e: e["time"])
+    onset, offset = _sleep_interval(ordered, p)
+    offwrist_min = sum(not e["on_wrist"] for e in ordered) / 2
+    reasons = []
+    if not ordered:
+        reasons.append("no data")
+    if offwrist_min >= p["max_offwrist_min"]:
+        reasons.append("total off-wrist time exceeds limit")
+
+    step = timedelta(seconds=30)
+    off_runs = []
+    off_start = previous = last_count = None
+    constant_epochs = 0
+    malfunction = False
+    for epoch in ordered:
+        time = epoch["time"]
+        contiguous = previous is not None and time == previous + step
+        if off_start is not None and (epoch["on_wrist"] or not contiguous):
+            off_runs.append((off_start, previous + step))
+            off_start = None
+        if not epoch["on_wrist"] and off_start is None:
+            off_start = time
+        if epoch["on_wrist"] and epoch["activity"] != 0:
+            constant_epochs = (constant_epochs + 1 if contiguous
+                               and epoch["activity"] == last_count else 1)
+            malfunction |= constant_epochs / 2 >= p["malfunction_const_min"]
+            last_count = epoch["activity"]
+        else:
+            constant_epochs = 0
+            last_count = None
+        previous = time
+    if off_start is not None:
+        off_runs.append((off_start, previous + step))
+    window = timedelta(minutes=p["edge_window_min"])
+    if onset is not None and any(
+            end - start >= timedelta(minutes=p["edge_offwrist_min"])
+            and any(start <= edge + window and end > edge - window
+                    for edge in (onset, offset))
+            for start, end in off_runs):
+        reasons.append("long off-wrist run near sleep onset or offset")
+    if malfunction:
+        reasons.append("constant nonzero activity while on-wrist")
+    detail = {"applicable": True, "valid": not reasons, "reasons": reasons,
+              "onset": onset.isoformat() if onset is not None else None,
+              "offset": offset.isoformat() if offset is not None else None,
+              "offwrist_min": offwrist_min}
+    return ("warning" if reasons else "ok"), detail
+
+
+def valid_days(epochs, params, now):
+    p = _p("valid_days", params)
+    if not epochs:
+        return _na()
+    grouped = cut_days(epochs, p)
+    start = _day_start(min(e["time"] for e in epochs), p["day_cut_hour"])
+    days = []
+    while start + timedelta(days=1) <= now:
+        date = start.date().isoformat()
+        _, detail = actigraphy_day(grouped.get(date, []), p, now)
+        days.append({"date": date, **{k: v for k, v in detail.items() if k != "applicable"}})
+        start += timedelta(days=1)
+    valid_so_far = sum(day["valid"] for day in days)
+    completed = len(days)
+    remaining = max(p["protocol_days"] - completed, 0)
+    max_possible = valid_so_far + remaining
+    projected = valid_so_far + (valid_so_far / completed) * remaining if completed else valid_so_far
+    cannot_reach = max_possible < p["min_valid_days"]
+    detail = {"applicable": True, "days": days, "valid_so_far": valid_so_far,
+              "days_completed": completed, "remaining": remaining, "projected": projected,
+              "max_possible": max_possible, "min_valid_days": p["min_valid_days"],
+              "cannot_reach": cannot_reach}
+    return ("warning" if projected < p["min_valid_days"] or cannot_reach else "ok"), detail
 
 
 def band_contact(readings, params, now):
