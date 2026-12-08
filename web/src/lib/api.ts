@@ -50,6 +50,10 @@ export interface Overview {
 export interface SeriesPoint {
   bucket: string; mag_std: number | null; on_skin_any: boolean | null; bpm: number | null; n: number;
 }
+export interface ActigraphSeries {
+  start: string | null; end: string | null;
+  epochs: { time: string; activity: number | null; on_skin: boolean | null }[];
+}
 export interface EventRow {
   id: number; time: string; assumption_id: string | null; participant_id: string | null;
   participant_label: string | null; kind: string; severity: "info" | State;
@@ -130,6 +134,8 @@ export const replayStudy = (id: string, action: "next" | "reset") =>
   staff<{ replay_until: string; day: number; events_written: number }>(`/studies/${id}/replay/${action}`, { method: "POST" });
 export const getSeries = (studyId: string, participantId: string, minutes = 60) =>
   staff<SeriesPoint[]>(`/studies/${studyId}/series?participant=${participantId}&minutes=${minutes}`);
+export const getEpochs = (studyId: string, participantId: string) =>
+  staff<ActigraphSeries>(`/studies/${studyId}/epochs?participant=${participantId}`);
 /** `since` is the last event id you have; returns events with a larger id, ascending. */
 export const getEvents = (id: string, since = 0) => staff<EventRow[]>(`/studies/${id}/events?since=${since}`);
 export const injectDropout = (id: string, group: Group) =>

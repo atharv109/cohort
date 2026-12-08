@@ -11,6 +11,7 @@ import { GroupBalance } from "./GroupBalance";
 import { SeedNow } from "./live";
 import { ParticipantGrid, sortParticipants } from "./ParticipantGrid";
 import { SeriesChart } from "./SeriesChart";
+import { ActigraphChart } from "./ActigraphChart";
 import { StudyHeader } from "./StudyHeader";
 import { useEvents } from "./useEvents";
 import { usePoll } from "./usePoll";
@@ -62,6 +63,7 @@ export default function Dashboard({ studyId, initial }: { studyId: string; initi
   const selected = data.participants.find((p) => p.id === selectedId);
   const joinCode = study.data?.join_code ?? null;
   const lastOk = overview.stamp.get();
+  const validDays = data.assumptions.find((a) => a.status === "approved" && a.check_type === "valid_days");
 
   return (
     <SeedNow.Provider value={seed}>
@@ -76,7 +78,7 @@ export default function Dashboard({ studyId, initial }: { studyId: string; initi
         )}
         <StudyHeader overview={data} joinCode={joinCode} stamp={overview.stamp} offline={overview.error != null}>
           <Controls studyId={studyId} studyName={data.study.name} joinCode={joinCode}
-            replay={data.assumptions.some((a) => a.status === "approved" && a.check_type === "valid_days")}
+            replay={!!validDays} allowInject={!validDays}
             onChanged={refreshAll} onReplayChanged={refreshReplay} />
         </StudyHeader>
 
@@ -93,7 +95,9 @@ export default function Dashboard({ studyId, initial }: { studyId: string; initi
               onAddDeviation={onAddDeviation}
             />
           </div>
-          <div className="min-w-0 xl:col-span-8 xl:col-start-1"><SeriesChart studyId={studyId} participant={selected} /></div>
+          <div className="min-w-0 xl:col-span-8 xl:col-start-1">{validDays
+            ? <ActigraphChart studyId={studyId} participant={selected} dayCutHour={validDays.params.day_cut_hour ?? 12} replayUntil={data.replay_until} />
+            : <SeriesChart studyId={studyId} participant={selected} />}</div>
           <div className="min-w-0 xl:col-span-8 xl:col-start-1"><ParticipantGrid participants={data.participants} assumptions={data.assumptions} selectedId={selectedId} onSelect={setPicked} /></div>
           <div className="min-w-0 xl:col-span-8 xl:col-start-1"><GroupBalance overview={data} /></div>
         </div>

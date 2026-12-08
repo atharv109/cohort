@@ -6,6 +6,15 @@ import { SinceLabel } from "./live";
 
 type A = Overview["assumptions"][number];
 
+function validDaysRule(params: A["params"]) {
+  const p = { max_offwrist_min: 240, edge_offwrist_min: 60, edge_window_min: 10,
+    malfunction_const_min: 60, min_sleep_h: 3, min_valid_days: 5, protocol_days: 7,
+    day_cut_hour: 12, ...params };
+  const duration = p.max_offwrist_min % 60 === 0 ? `${p.max_offwrist_min / 60} h` : `${p.max_offwrist_min} min`;
+  const cut = p.day_cut_hour === 12 ? "noon to noon" : `${String(p.day_cut_hour).padStart(2, "0")}:00 to ${String(p.day_cut_hour).padStart(2, "0")}:00`;
+  return `A day counts unless the watch is off for ${duration} or more, a ${p.edge_offwrist_min}-min off-wrist run lands within ${p.edge_window_min} min of sleep start or end, readings repeat for ${p.malfunction_const_min} min, or night sleep is under ${p.min_sleep_h} h. Needs ${p.min_valid_days} valid days in ${p.protocol_days}. Days run ${cut} UTC.`;
+}
+
 /** Each approved assumption is a threshold strip, never a card. */
 export const Channels = memo(function Channels({ assumptions }: { assumptions: A[] }) {
   const approved = assumptions.filter((a) => a.status === "approved");
@@ -45,10 +54,16 @@ const Strip = memo(function Strip({ a, index }: { a: A; index: number }) {
               {a.state !== "ok" && <span className="mono-s muted">since <SinceLabel iso={a.state_since} /></span>}
             </div>
           </div>
-          <p className="mono-s mt-1! break-words muted">
+          {a.check_type === "valid_days" ? <>
+            <p className="mono-s mt-1! muted">{validDaysRule(a.params)}</p>
+            <details className="mono-s mt-1! break-words muted">
+              <summary className="min-h-6 cursor-pointer">details</summary>
+              <p>{paramText(a.params)}</p>
+            </details>
+          </> : <p className="mono-s mt-1! break-words muted">
             <span className="text-ink">{a.check_type}</span>
             {Object.keys(a.params).length > 0 && <span>{"  ·  "}{paramText(a.params)}</span>}
-          </p>
+          </p>}
         </div>
       </div>
     </li>

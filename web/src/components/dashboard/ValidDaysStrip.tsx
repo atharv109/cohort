@@ -4,7 +4,15 @@ export function ValidDaysStrip({ detail, minimum }: { detail: ValidDaysDetail | 
   const days = detail?.days ?? [];
   const projected = detail?.projected ?? 0;
   const pace = String(Math.floor(projected));
-  const label = `${detail?.valid_so_far ?? 0} of ${detail?.days_completed ?? 0} valid - on pace for ${pace} of ${detail?.min_valid_days ?? minimum} needed${detail?.cannot_reach ? " - cannot reach" : ""}`;
+  const valid = detail?.valid_so_far ?? 0;
+  const completed = detail?.days_completed ?? 0;
+  const min = detail?.min_valid_days ?? minimum;
+  const prefix = `${valid} of ${completed} valid - `;
+  const label = prefix + (detail?.cannot_reach
+    ? `cannot reach ${min}`
+    : valid === completed && completed > 0 && projected >= min
+      ? `on track (needs ${min})`
+      : `on pace for ${pace} of ${min} needed`);
   return (
     <span className="flex flex-col gap-1 py-1">
       <span className="grid grid-cols-7 gap-1">

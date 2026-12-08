@@ -204,6 +204,18 @@ The seed leaves `replay_until` NULL. Replay has no protocol-day clamp.
 
 ### Other routes
 
+`GET /studies/{id}/epochs?participant={uuid}` (staff) returns
+`{start, end, epochs: [{time, activity, on_skin}]}` from raw `source='actigraph'` readings,
+ordered by time. Requires an approved `valid_days` assumption (409 otherwise); a participant
+outside the study returns 404. `start` is the study's earliest actigraph epoch's UTC
+`day_cut_hour` boundary, shared with overview/replay. `end` is `replay_until` when set,
+otherwise the latest seeded actigraph clock (wall time for a live actigraph participant).
+The window is `[start, end)`, excluding the next-day noon marker, so replay days show exactly
+2880 epochs each when fully recorded. Missing data is not filled. With no actigraph data,
+the bounds can be null and `epochs` is empty. The dashboard aggregates five-minute min/max
+and mean counts, splitting at contact changes/missing epochs, and preserves off-wrist runs.
+Phone `/series` parameters and its one-minute response shape remain unchanged.
+
 Spec section 5 routes, plus: `GET /studies` (staff), `GET /studies/{id}`, `GET /studies/{id}/assumptions` (staff),
 `GET /join/{code}` (public, returns `{name}`), `POST /studies/{id}/deviations` (staff) and `GET /studies/{id}/deviations`,
 `GET /health`. CORS from `settings.cors_origins`. Any authenticated researcher/staff may access any study

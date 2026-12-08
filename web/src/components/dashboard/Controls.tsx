@@ -4,11 +4,11 @@ import { downloadCsv, injectDropout, resetInject, replayStudy } from "@/lib/api"
 import { errorText } from "./format";
 import { JoinDialog } from "./JoinDialog";
 
-interface Props { studyId: string; studyName: string; joinCode: string | null; replay: boolean; onChanged: () => void; onReplayChanged: () => void }
+interface Props { studyId: string; studyName: string; joinCode: string | null; replay: boolean; allowInject: boolean; onChanged: () => void; onReplayChanged: () => void }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "study";
 
-export const Controls = memo(function Controls({ studyId, studyName, joinCode, replay, onChanged, onReplayChanged }: Props) {
+export const Controls = memo(function Controls({ studyId, studyName, joinCode, replay, allowInject, onChanged, onReplayChanged }: Props) {
   const [qr, setQr] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState<"inject" | "reset" | "next" | "day1" | null>(null);
@@ -58,6 +58,7 @@ export const Controls = memo(function Controls({ studyId, studyName, joinCode, r
         </>}
         <button type="button" className="btn min-h-11 w-full lg:w-auto" disabled={!joinCode} onClick={() => setQr(true)}>Join by QR</button>
         <ExportMenu studyId={studyId} base={slug(studyName)} />
+        {allowInject && <>
         <span className="mx-1! hidden h-8 w-px bg-ink/20 lg:block" aria-hidden="true" />
         {confirming ? (
           <>
@@ -72,6 +73,7 @@ export const Controls = memo(function Controls({ studyId, studyName, joinCode, r
         <button type="button" className="btn btn--ghost col-span-2 lg:col-auto" disabled={busy !== null} onClick={() => run("reset")}>
           {busy === "reset" ? "Resetting..." : "Reset"}
         </button>
+        </>}
       </div>
       <p className={`mono-s mt-2! min-h-[1.4em] ${note?.bad ? "text-breach" : "muted"}`} role="status">{note?.text ?? ""}</p>
       <JoinDialog open={qr && !!joinCode} code={joinCode ?? ""} onClose={() => setQr(false)} />

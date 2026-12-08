@@ -474,6 +474,28 @@ def series(
     )
 
 
+@app.get("/studies/{study_id}/epochs")
+def epochs(study_id: UUID, participant: UUID, _user: dict = Depends(require_staff)):
+    study = _study_or_404(study_id)
+    owned = db.fetch_one(
+        "SELECT 1 AS ok FROM participants WHERE id = %s AND study_id = %s", (participant, study_id))
+    if not owned:
+        raise HTTPException(404, "Participant not found in this study")
+    assumption = _valid_days_assumption(study_id)
+    if assumption is None:
+        raise HTTPException(409, "Epoch chart requires an approved valid_days assumption")
+    start = _actigraphy_start(study_id, assumption)
+    end = study.get("replay_until") or db.fetch_one(
+        """SELECT max(CASE WHEN p.is_seeded THEN r.time ELSE now() END) AS clock
+           FROM participants p JOIN readings r ON r.participant_id = p.id
+           WHERE p.study_id = %s AND r.source = 'actigraph'""", (study_id,))["clock"]
+    rows = [] if start is None or end is None else db.fetch_all(
+        """SELECT time, activity, on_skin FROM readings
+           WHERE participant_id = %s AND source = 'actigraph' AND time >= %s AND time < %s
+           ORDER BY time ASC""", (participant, start, end))
+    return {"start": start, "end": end, "epochs": rows}
+
+
 @app.get("/studies/{study_id}/events")
 def events(
     study_id: UUID,

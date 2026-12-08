@@ -79,13 +79,20 @@ def seed(reset=False, join_code=DEMO_JOIN_CODE, now=None, owner_sub=None):
                 "INSERT INTO studies (name, join_code, start_date, end_date, target_n, owner_sub, "
                 "planned_analysis) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                 (STUDY_NAME, join_code, start.date(), (start + timedelta(days=7)).date(),
-                 N_PARTICIPANTS, owner_sub, PLANNED_ANALYSIS),
+                 16, owner_sub, PLANNED_ANALYSIS),
             )
             study_id = cur.fetchone()[0]
             cur.execute(
                 "INSERT INTO assumptions (study_id, text, check_type, params, source_quote, status) "
                 "VALUES (%s,%s,'valid_days',%s,%s,'approved')",
                 (study_id, ASSUMPTION_TEXT, Jsonb(PARAMS), SOURCE_QUOTE),
+            )
+            cur.execute(
+                "INSERT INTO assumptions (study_id, text, check_type, params, source_quote, why, status) "
+                "VALUES (%s,%s,'test_validity',%s,NULL,%s,'approved')",
+                (study_id, "Each group keeps enough projected completers for the planned test",
+                 Jsonb({"target_n": 16, "min_n_per_group": 7}),
+                 "Implied: the planned multilevel model needs a minimum number of participants per group."),
             )
             pids = []
             for i in range(N_PARTICIPANTS):
@@ -104,7 +111,7 @@ def seed(reset=False, join_code=DEMO_JOIN_CODE, now=None, owner_sub=None):
                     n_rows += 1
         c.commit()
     return {"study_id": study_id, "join_code": join_code, "participants": len(pids),
-            "assumptions": 1, "readings": n_rows}
+            "assumptions": 2, "readings": n_rows}
 
 
 def main():

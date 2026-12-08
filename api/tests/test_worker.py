@@ -305,6 +305,31 @@ def test_replay_api_day_by_day_and_reset(make_study, explain_inline, monkeypatch
         assert datetime.fromisoformat(result["replay_until"]) == start + timedelta(days=day)
         ov = client.get(f"/studies/{sid}/overview").json()
         assert ov["day"] == day and ov["replay_until"] == result["replay_until"]
+        # Chart windows share the overview clock and exclude the next noon marker.
+        p04 = next(p for p in ov["participants"] if p["label"] == "P04")
+        trace = client.get(f"/studies/{sid}/epochs", params={"participant": p04["id"]})
+        assert trace.status_code == 200
+        trace = trace.json()
+        assert datetime.fromisoformat(trace["start"]) == start
+        assert trace["end"] == ov["replay_until"]
+        assert len(trace["epochs"]) == day * 2880
+        assert set(trace["epochs"][0]) == {"time", "activity", "on_skin"}
+        off = [e for e in trace["epochs"] if e["on_skin"] is False]
+        assert len(off) == max(0, day - 1) * 600
+        assert all(12 <= datetime.fromisoformat(e["time"]).hour < 17 for e in off)
+        if day in (2, 3):
+            counts = {g: sum(p["group"] == g and p["valid_days"]["applicable"]
+                             and p["valid_days"]["projected"] >= p["valid_days"]["min_valid_days"]
+                             for p in ov["participants"]) for g in ("A", "B")}
+            # This fixture alternates groups; the seed groups P01-P10 / P11-P20.
+            assert sum(counts.values()) == (17 if day == 2 else 16)
+        if day == 3:
+            p13 = next(p for p in ov["participants"] if p["label"] == "P13")
+            flat = client.get(f"/studies/{sid}/epochs", params={"participant": p13["id"]}).json()
+            flat_start = start + timedelta(days=2, hours=2)
+            flat_end = flat_start + timedelta(hours=3)
+            flat = [e for e in flat["epochs"] if flat_start <= datetime.fromisoformat(e["time"]) < flat_end]
+            assert len(flat) == 360 and all(e["activity"] == 37 and e["on_skin"] for e in flat)
         assert {p["label"] for p in ov["participants"] if p["state"] == "warning"} == warned
         assert ov["assumptions"][0]["state"] == "warning"
         fresh = [e for e in _events(sid) if e["id"] not in before]
@@ -331,6 +356,8 @@ def test_replay_api_day_by_day_and_reset(make_study, explain_inline, monkeypatch
     database.execute("UPDATE studies SET replay_until = NULL WHERE id = %s", (sid,))
     assert client.post(f"/studies/{sid}/replay/next").json()["day"] == 2
     database.execute("UPDATE assumptions SET status = 'rejected' WHERE id = %s", (aids["valid_days"],))
+    assert client.get(f"/studies/{sid}/epochs", params={"participant": pids[0]}).status_code == 409
+    assert client.get(f"/studies/{sid}/epochs", params={"participant": uuid.uuid4()}).status_code == 404
     assert client.post(f"/studies/{sid}/replay/reset").status_code == 409
     assert client.post(f"/studies/{uuid.uuid4()}/replay/next").status_code == 404
 
