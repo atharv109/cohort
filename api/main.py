@@ -642,8 +642,31 @@ def list_deviations(study_id: UUID, _user: dict = Depends(require_staff)):
 @app.get("/studies/{study_id}/deviations.csv")
 def deviations_csv(study_id: UUID, _user: dict = Depends(require_researcher)):
     _study_or_404(study_id)
-    cols = ["id", "created_at", "event_id", "event_kind", "event_severity", "event_time", "event_note", "noted_by", "action_taken"]
-    return _csv_response("deviations.csv", cols, DEVIATION_SQL, (study_id,), cols)
+    states = db.fetch_all(
+        """SELECT p.label, p.study_group, cs.detail
+           FROM check_states cs
+           JOIN assumptions a ON a.id = cs.assumption_id
+           JOIN participants p ON p.id = cs.participant_id
+           WHERE a.check_type = 'valid_days' AND a.study_id = %s AND p.study_id = %s
+           ORDER BY p.label, cs.id""",
+        (study_id, study_id),
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["label", "group", "day", "date", "reason", "alert_text"])
+    for state in states:
+        detail = state["detail"]
+        for day_number, day in enumerate(detail.get("days", []), 1):
+            if day.get("valid") is False:
+                writer.writerow([_csv_cell(value) for value in (
+                    state["label"], state["study_group"], day_number,
+                    day.get("date"), day.get("note"), detail.get("alert"),
+                )])
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="deviations.csv"'},
+    )
 
 
 @app.get("/studies/{study_id}/export.csv")

@@ -179,8 +179,12 @@ Each chronological day has `{date, valid, reasons, onset, offset, offwrist_min, 
 `alert` groups invalid-day reasons and protocol day numbers followed by valid-day counts and pace
 or a cannot-reach sentence. Unchanged OK `valid_days` check details refresh on each worker pass.
 
-`GET /studies/{id}/deviations.csv` includes `event_note`, the associated event's `detail.alert`
-text (empty when absent), alongside event kind, severity, time, author, and action.
+`GET /studies/{id}/deviations.csv` exports one row per invalid day (`valid: false`) from
+`valid_days` check states joined to assumptions and participants in the study. Columns are
+`label, group, day, date, reason, alert_text`: participant label and study group, the 1-based
+index in the detail's `days` array, the day's `date` and `note`, and the detail's `alert`
+(empty when absent). Valid days and check states without days produce no rows. The endpoint
+does not read or write manual deviations; the manual deviation routes are unchanged.
 
 ### POST /studies/{id}/replay/next and /replay/reset
 

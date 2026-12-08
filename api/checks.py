@@ -183,7 +183,7 @@ def valid_days(epochs, params, now):
     for note, numbers in problems.items():
         which = " and ".join(numbers) if len(numbers) < 3 else ", ".join(numbers[:-1]) + " and " + numbers[-1]
         sentences.append(f"{note} on {'day' if len(numbers) == 1 else 'days'} {which}.")
-    pace = str(int(projected)) if float(projected).is_integer() else f"{projected:.1f}"
+    pace = str(int(projected))
     alert = None
     if state != "ok":
         sentences.append(f"{valid_so_far} of {completed} days valid so far, needs {p['min_valid_days']}.")

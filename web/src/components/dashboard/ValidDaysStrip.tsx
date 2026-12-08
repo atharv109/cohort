@@ -3,7 +3,7 @@ import type { ValidDaysDetail } from "@/lib/api";
 export function ValidDaysStrip({ detail, minimum }: { detail: ValidDaysDetail | null; minimum: number }) {
   const days = detail?.days ?? [];
   const projected = detail?.projected ?? 0;
-  const pace = Number.isInteger(projected) ? String(projected) : projected.toFixed(1);
+  const pace = String(Math.floor(projected));
   const label = `${detail?.valid_so_far ?? 0} of ${detail?.days_completed ?? 0} valid - on pace for ${pace} of ${detail?.min_valid_days ?? minimum} needed${detail?.cannot_reach ? " - cannot reach" : ""}`;
   return (
     <span className="flex flex-col gap-1 py-1">

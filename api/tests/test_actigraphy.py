@@ -153,7 +153,7 @@ def test_projection_one_valid():
     assert d["max_possible"] == 5 and d["cannot_reach"] is False
     assert d["days"][1]["note"] == "Watch off 4 h"
     assert d["alert"] == ("Watch off 4 h on days 2 and 3. 1 of 3 days valid so far, needs 5. "
-                          "On pace for 2.3. Contact today.")
+                          "On pace for 2. Contact today.")
 
 
 def test_projection_cannot_reach_and_remaining_clamped():

@@ -19,8 +19,7 @@ EPOCHS_PER_DAY = 2880
 EPOCH_SECONDS = 30
 RANDOM_SEED = "buxton-actigraphy-2022"
 PLANNED_ANALYSIS = (
-    "Compare valid-day counts between groups A and B over a seven-day wrist-actigraphy "
-    "protocol, requiring at least five valid days per participant."
+    "Multilevel model comparing nightly sleep duration between Group A and Group B, using participants with at least 5 valid days of actigraphy."
 )
 # Methods, Actigraphy-Measured Sleep, PDF page 3. Line wraps/hyphenation normalized.
 SOURCE_QUOTE = (

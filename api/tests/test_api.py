@@ -349,10 +349,39 @@ def test_demo_path(api, monkeypatch):
     assert r.status_code == 200 and r.json()["noted_by"] == "dev-user"
     assert api.post(f"/studies/{sid}/deviations", json={"event_id": 10**12, "action_taken": "x"}).status_code == 404
     assert len(api.get(f"/studies/{sid}/deviations").json()) == 1
+    # CSV uses invalid days, not the manual deviation above or other check types.
+    detail = {"days": [
+        {"date": "2026-10-20", "valid": True, "note": ""},
+        {"date": "2026-10-21", "valid": False, "note": "Watch off 4 h"},
+        {"date": "2026-10-22", "valid": False, "note": '=Device issue, "flat" readings'},
+    ], "alert": "Two invalid days. Contact today."}
+    aid = db.fetch_one(
+        "INSERT INTO assumptions (study_id, text, check_type, status) "
+        "VALUES (%s, 'Valid days', 'valid_days', 'approved') RETURNING id", (sid,),
+    )["id"]
+    db.execute(
+        "INSERT INTO check_states (assumption_id, participant_id, state, detail) VALUES (%s, %s, 'warning', %s)",
+        (aid, p1, db.json(detail)),
+    )
+    db.execute(
+        "INSERT INTO check_states (assumption_id, participant_id, state, detail) VALUES (%s, %s, 'warning', %s)",
+        (proposed[0]["id"], p1, db.json(detail)),
+    )
+    p2 = db.fetch_one("SELECT id FROM participants WHERE device_token = %s", (t2["device_token"],))["id"]
+    db.execute(
+        "INSERT INTO check_states (assumption_id, participant_id, state, detail) VALUES (%s, %s, 'ok', %s)",
+        (aid, p2, db.json({"applicable": False})),
+    )
     dev_csv = api.get(f"/studies/{sid}/deviations.csv")
     assert dev_csv.status_code == 200 and dev_csv.headers["content-type"].startswith("text/csv")
     rows = list(csv.DictReader(io.StringIO(dev_csv.text)))
-    assert len(rows) == 1 and rows[0]["action_taken"] == "'=Replaced band" and rows[0]["event_kind"] == "band_contact"
+    assert dev_csv.text.splitlines()[0] == "label,group,day,date,reason,alert_text"
+    assert rows == [
+        {"label": "P01", "group": "A", "day": "2", "date": "2026-10-21",
+         "reason": "Watch off 4 h", "alert_text": detail["alert"]},
+        {"label": "P01", "group": "A", "day": "3", "date": "2026-10-22",
+         "reason": '\'=Device issue, "flat" readings', "alert_text": detail["alert"]},
+    ]
 
     exp = api.get(f"/studies/{sid}/export.csv")
     assert exp.status_code == 200
