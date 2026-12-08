@@ -1,0 +1,90 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #edf1ef;
+      color: #0b1512;
+      font-family: "Helvetica Neue", Helvetica, sans-serif;
+      background-image:
+        linear-gradient(rgb(11 21 18 / .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(11 21 18 / .055) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    #belt { position: absolute; left: -1240px; top: 0; width: 3800px; height: 1080px; }
+    .day { position: absolute; top: 0; width: 420px; height: 1080px; border-right: 2px solid rgb(11 21 18 / .2); }
+    .day::before { content: attr(data-day); position: absolute; top: 96px; left: 32px; font: 24px/1 Consolas, monospace; color: #52625c; letter-spacing: .12em; }
+    .day::after { content: ""; position: absolute; left: 0; right: 0; top: 538px; border-top: 2px dashed rgb(11 21 18 / .35); }
+    .signal { position: absolute; left: 0; top: 520px; width: 3800px; height: 52px; }
+    .signal svg { width: 100%; height: 100%; }
+    .signal path { fill: none; stroke: #0b1512; stroke-width: 5; }
+    #failure-line { position: absolute; left: 0; right: 0; top: 680px; height: 4px; background: #c4220c; }
+    #failure-mark { position: absolute; left: 1160px; top: 568px; width: 390px; height: 112px; background: rgb(196 34 12 / .14); border-right: 4px solid #c4220c; }
+    #copy {
+      position: absolute;
+      left: 158px;
+      top: 260px;
+      width: 1090px;
+      font-size: 148px;
+      line-height: .9;
+      letter-spacing: -.065em;
+      font-weight: 730;
+    }
+    #copy span { display: block; color: #c4220c; }
+    #counter {
+      position: absolute;
+      right: 146px;
+      top: 130px;
+      width: 400px;
+      padding-top: 18px;
+      border-top: 3px solid #0b1512;
+      text-align: right;
+      font: 30px/1.45 Consolas, monospace;
+      letter-spacing: .08em;
+    }
+    #counter strong { display: block; font-size: 70px; color: #c4220c; letter-spacing: -.03em; }
+    #fixed-pen { position: absolute; right: 180px; top: 498px; height: 220px; width: 5px; background: #0b1512; }
+    #fixed-pen::after { content: "FIXED PEN"; position: absolute; top: -42px; right: 0; white-space: nowrap; font: 20px Consolas, monospace; letter-spacing: .12em; }
+    #wipe { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: #0b1512; }
+  </style>
+
+  <div data-hf-id="hf-cj5g" id="root" class="clip" data-composition-id="beat-2" data-start="0" data-duration="4" data-width="1920" data-height="1080" data-track-kind="graphics">
+    <div data-hf-id="hf-f51u" id="belt">
+      <div data-hf-id="hf-ibu2" class="day" style="left:0" data-day="DAY 01"></div>
+      <div data-hf-id="hf-nu0a" class="day" style="left:420px" data-day="DAY 07"></div>
+      <div data-hf-id="hf-2rwk" class="day" style="left:840px" data-day="DAY 14"></div>
+      <div data-hf-id="hf-bf7h" class="day" style="left:1260px" data-day="DAY 30"></div>
+      <div data-hf-id="hf-f03w" class="day" style="left:1680px" data-day="DAY 60"></div>
+      <div data-hf-id="hf-ly0r" class="day" style="left:2100px" data-day="DAY 90"></div>
+      <div data-hf-id="hf-vqdx" class="day" style="left:2520px" data-day="DAY 120"></div>
+      <div data-hf-id="hf-yr8q" class="day" style="left:2940px" data-day="DAY 150"></div>
+      <div data-hf-id="hf-5nt8" class="signal"><svg data-hf-id="hf-71m3" viewBox="0 0 3800 52" preserveAspectRatio="none"><path data-hf-id="hf-xjkp" d="M0 25 L120 20 L220 31 L320 16 L430 24 L550 33 L670 18 L790 29 L900 22 L1020 30 L1140 19 L1260 34 L1390 26 L1510 39 L1630 21 L1760 35 L1870 28 L1990 42 L2120 30 L2260 45 L2400 33 L2540 44 L2700 37 L2860 47 L3020 39 L3180 48 L3340 42 L3500 49 L3800 46" /></svg></div>
+      <div data-hf-id="hf-pod9" id="failure-mark"></div>
+    </div>
+    <div data-hf-id="hf-yy98" id="failure-line"></div>
+    <div data-hf-id="hf-mf4t" id="copy">And tell you <span data-hf-id="hf-5y3a">months later.</span></div>
+    <div data-hf-id="hf-p9fl" id="counter">TIME SINCE BREACH<strong data-hf-id="hf-ehht" id="days">000 DAYS</strong>DATA ALREADY LOST</div>
+    <div data-hf-id="hf-fzsn" id="fixed-pen"></div>
+    <div data-hf-id="hf-omfg" id="wipe"></div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    const count = { value: 0 };
+    gsap.set("#copy", { opacity: 0, x: -100 });
+    gsap.set("#counter", { opacity: 0, y: -30 });
+    gsap.set("#wipe", { scaleY: 0, transformOrigin: "50% 100%" });
+    tl.fromTo("#belt", { x: 0 }, { x: -1650, duration: 3.7, ease: "power2.in" }, 0);
+    tl.to(count, { value: 120, duration: 3.25, ease: "power2.in", onUpdate: () => { document.querySelector("#days").textContent = String(Math.round(count.value)).padStart(3, "0") + " DAYS"; } }, .12);
+    tl.to("#copy", { opacity: 1, x: 0, duration: .52, ease: "expo.out" }, .28);
+    tl.to("#counter", { opacity: 1, y: 0, duration: .42, ease: "expo.out" }, .7);
+    tl.fromTo("#failure-mark", { scaleX: .1, transformOrigin: "100% 50%" }, { scaleX: 1, duration: 2.8, ease: "none" }, .3);
+    tl.to("#copy", { x: -210, opacity: .18, duration: .3, ease: "power3.in" }, 3.55);
+    tl.to("#wipe", { scaleY: 20, duration: .35, ease: "power3.in" }, 3.65);
+    window.__timelines["beat-2"] = tl;
+    tl.seek(0);
+  </script>
+</template>

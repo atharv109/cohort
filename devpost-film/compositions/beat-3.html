@@ -1,0 +1,142 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #edf1ef;
+      color: #0b1512;
+      font-family: "Avenir Next", "Helvetica Neue", sans-serif;
+    }
+    .paper-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(11,21,18,.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(11,21,18,.055) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .screen-stage {
+      position: absolute;
+      inset: 78px 104px 88px;
+      overflow: hidden;
+      border: 1px solid rgba(11,21,18,.2);
+      background: #f6f8f7;
+      box-shadow: 10px 10px 0 rgba(11,21,18,.11);
+    }
+    .screen-wrap { position: absolute; inset: 0; overflow: hidden; }
+    .screen-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .index-wrap { position: absolute; inset: 0; overflow: hidden; opacity: 0; }
+    .index-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .header-tag {
+      position: absolute;
+      top: 112px;
+      left: 140px;
+      z-index: 5;
+      padding: 12px 16px;
+      color: #f6f8f7;
+      background: #0b1512;
+      font-family: "Courier New", monospace;
+      font-size: 21px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .statement {
+      position: absolute;
+      left: 144px;
+      bottom: 110px;
+      z-index: 7;
+      max-width: 1180px;
+      font-size: 92px;
+      line-height: .96;
+      letter-spacing: -.052em;
+      font-weight: 750;
+    }
+    .statement span { background: #f6f8f7; padding: 0 16px 5px 10px; box-decoration-break: clone; }
+    .stage-rail {
+      position: absolute;
+      z-index: 6;
+      left: 160px;
+      right: 160px;
+      top: 164px;
+      height: 88px;
+      display: grid;
+      grid-template-columns: repeat(3,1fr);
+      border-block: 2px solid #0b1512;
+      background: rgba(246,248,247,.96);
+    }
+    .rail-cell {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 24px;
+      border-right: 1px solid rgba(11,21,18,.25);
+      font-family: "Courier New", monospace;
+      font-size: 25px;
+      letter-spacing: .02em;
+    }
+    .rail-cell:last-child { border-right: 0; }
+    .rail-cell b { font-size: 19px; color: #52625c; }
+    .rail-cell.active { background: #0b1512; color: #f6f8f7; }
+    .rail-cell.active b { color: #f6f8f7; }
+    .rule {
+      position: absolute;
+      z-index: 8;
+      left: 160px;
+      right: 160px;
+      height: 3px;
+      background: #c4220c;
+      bottom: 81px;
+      transform-origin: left center;
+    }
+    .micro {
+      position: absolute;
+      z-index: 8;
+      right: 166px;
+      bottom: 45px;
+      color: #c4220c;
+      font-family: "Courier New", monospace;
+      font-size: 18px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+  </style>
+  <div data-hf-id="hf-0413" id="root" class="clip" data-start="0" data-duration="6" data-composition-id="beat-3" data-width="1920" data-height="1080" data-layout-allow-overflow>
+    <div data-hf-id="hf-7yqz" class="paper-grid"></div>
+    <div data-hf-id="hf-rp5i" id="screen-stage" class="screen-stage">
+      <div data-hf-id="hf-bwq9" id="study-index" class="index-wrap"><img data-hf-id="hf-vgec" src="assets/screens/studies.png" alt="Cohort studies screen"></div>
+      <div data-hf-id="hf-4nv7" id="setup-screen" class="screen-wrap"><img data-hf-id="hf-93o5" src="assets/screens/setup.png" alt="Cohort new study setup screen"></div>
+    </div>
+    <div data-hf-id="hf-r5s8" id="header-tag" class="header-tag">01 · Protocol</div>
+    <div data-hf-id="hf-rnku" id="stage-rail" class="stage-rail">
+      <div data-hf-id="hf-effl" class="rail-cell active"><b data-hf-id="hf-27a2">01</b><span data-hf-id="hf-dkqy">Study</span></div>
+      <div data-hf-id="hf-i1i1" class="rail-cell"><b data-hf-id="hf-2ll3">02</b><span data-hf-id="hf-wdih">Protocol</span></div>
+      <div data-hf-id="hf-qh9p" class="rail-cell"><b data-hf-id="hf-2zw4">03</b><span data-hf-id="hf-l8rh">Review</span></div>
+    </div>
+    <div data-hf-id="hf-tg9i" id="statement-a" class="statement"><span data-hf-id="hf-75wx">Upload the protocol</span></div>
+    <div data-hf-id="hf-pi5h" id="statement-b" class="statement"><span data-hf-id="hf-el2f">Assumptions become live checks</span></div>
+    <div data-hf-id="hf-mjoz" id="final-rule" class="rule"></div>
+    <div data-hf-id="hf-pqxw" id="micro" class="micro">checks armed</div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#screen-stage", { opacity: 0, y: 90, scale: 1.04 }, { opacity: 1, y: 0, scale: 1, duration: .7, ease: "expo.out" }, 0);
+    tl.fromTo("#header-tag", { opacity: 0, x: -100 }, { opacity: 1, x: 0, duration: .42, ease: "power4.out" }, .24);
+    tl.fromTo("#stage-rail", { opacity: 0, clipPath: "inset(0 100% 0 0)" }, { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: .75, ease: "power3.inOut" }, .55);
+    tl.fromTo("#statement-a", { opacity: 0, y: 44 }, { opacity: 1, y: 0, duration: .42, ease: "expo.out" }, .78);
+    tl.to("#statement-a", { opacity: 0, y: -28, duration: .25, ease: "power3.in" }, 2.2);
+    tl.set("#statement-a", { opacity: 0, visibility: "hidden" }, 2.46);
+    tl.fromTo("#study-index", { opacity: 0, x: 180 }, { opacity: .34, x: 0, duration: .7, ease: "power3.out" }, 2.15);
+    tl.fromTo("#setup-screen", { x: 0, scale: 1 }, { x: -125, scale: 1.14, duration: 2.7, ease: "power2.inOut" }, 2.3);
+    tl.fromTo("#statement-b", { opacity: 0, y: 52 }, { opacity: 1, y: 0, duration: .48, ease: "expo.out" }, 2.55);
+    tl.fromTo("#final-rule", { scaleX: 0 }, { scaleX: 1, duration: 1.15, ease: "power2.inOut" }, 3.5);
+    tl.fromTo("#micro", { opacity: 0, x: 48 }, { opacity: 1, x: 0, duration: .3, ease: "power4.out" }, 4.55);
+    tl.to("#screen-stage", { y: -42, duration: 1.2, ease: "none" }, 4.7);
+    tl.to("#statement-b", { opacity: 0, y: -70, duration: .3, ease: "power3.in" }, 5.55);
+    tl.set("#statement-b", { opacity: 0, visibility: "hidden" }, 5.86);
+    window.__timelines["beat-3"] = tl;
+    tl.seek(0);
+  </script>
+</template>

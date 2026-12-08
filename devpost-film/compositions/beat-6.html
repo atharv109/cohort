@@ -1,0 +1,133 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #edf1ef;
+      color: #0b1512;
+      font-family: Arial, sans-serif;
+    }
+    .landing {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    .landing img {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+    }
+    .wash {
+      position: absolute;
+      inset: 0;
+      background: rgba(237,241,239,.88);
+    }
+    .claim {
+      position: absolute;
+      left: 160px;
+      top: 166px;
+      width: 1120px;
+      font-size: 98px;
+      line-height: .92;
+      font-weight: 750;
+      letter-spacing: -.055em;
+    }
+    .claim .red { color: #c4220c; }
+    .rule {
+      position: absolute;
+      left: 160px;
+      top: 518px;
+      width: 1920px;
+      height: 4px;
+      background: #c4220c;
+      transform-origin: left center;
+    }
+    .end-card {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0b1512;
+      color: #f6f8f7;
+    }
+    .lockup { width: 1120px; }
+    .pulse-row { display: flex; align-items: center; gap: 40px; }
+    .pulse-mark { width: 300px; height: 94px; overflow: visible; }
+    .pulse-mark path {
+      fill: none;
+      stroke: #f6f8f7;
+      stroke-width: 8;
+      stroke-linecap: square;
+      stroke-linejoin: miter;
+      stroke-dasharray: 620;
+      stroke-dashoffset: 620;
+    }
+    .brand {
+      font-size: 152px;
+      line-height: .8;
+      font-weight: 750;
+      letter-spacing: -.06em;
+    }
+    .tag {
+      margin-top: 44px;
+      padding-top: 26px;
+      border-top: 1px solid rgba(246,248,247,.35);
+      font: 500 31px/1.25 "Courier New", monospace;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .tag strong { color: #ef4b34; font-weight: 700; }
+    .meta {
+      position: absolute;
+      left: 160px;
+      right: 160px;
+      bottom: 82px;
+      display: flex;
+      justify-content: space-between;
+      color: rgba(246,248,247,.7);
+      font: 20px/1 "Courier New", monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+  </style>
+
+  <div data-hf-id="hf-evz8" id="root" class="clip" data-composition-id="beat-6" data-start="0" data-duration="6" data-track-kind="graphics">
+    <div data-hf-id="hf-iaig" class="landing" id="landing"><img data-hf-id="hf-bvap" src="assets/screens/landing.png" alt="Cohort landing page with its signature strip chart" /></div>
+    <div data-hf-id="hf-6soa" class="wash" id="wash"></div>
+    <h2 data-hf-id="hf-f8lx" class="claim" id="claim">Fix the study <span data-hf-id="hf-92lp" class="red">before</span><br data-hf-id="hf-x5px" />you lose the dataset.</h2>
+    <div data-hf-id="hf-u4he" class="rule" id="rule"></div>
+    <section data-hf-id="hf-qvkm" class="end-card" id="end-card">
+      <div data-hf-id="hf-9rga" class="lockup" id="lockup">
+        <div data-hf-id="hf-cwi0" class="pulse-row">
+          <svg data-hf-id="hf-b3k6" class="pulse-mark" viewBox="0 0 300 94" aria-hidden="true"><path data-hf-id="hf-h9mw" id="pulse-path" d="M2 49H70L92 15L119 79L144 34L167 49H298" /></svg>
+          <div data-hf-id="hf-rhdt" class="brand" id="brand">Cohort</div>
+        </div>
+        <div data-hf-id="hf-cxoy" class="tag" id="tag">Live checks for <strong data-hf-id="hf-jzzx">sensor studies</strong></div>
+      </div>
+      <div data-hf-id="hf-oie2" class="meta" id="meta"><span data-hf-id="hf-abjo">Protocol → signal → intervention</span><span data-hf-id="hf-y8sn">Built at HackPSU</span></div>
+    </section>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#landing", { opacity: .25, scale: 1.08 }, { opacity: .55, scale: 1, duration: 2.25, ease: "power2.out" }, 0);
+    tl.fromTo("#wash", { opacity: 1 }, { opacity: .76, duration: 1.8, ease: "none" }, 0);
+    tl.fromTo("#claim", { opacity: 0, y: 72 }, { opacity: 1, y: 0, duration: .62, ease: "expo.out" }, .12);
+    tl.fromTo("#rule", { scaleX: .001 }, { scaleX: .5833, duration: .82, ease: "expo.out" }, .74);
+    tl.to("#claim", { opacity: 0, y: -60, duration: .38, ease: "power3.in" }, 2.05);
+    tl.to("#rule", { scaleX: 1, scaleY: 270, x: -160, y: -518, duration: .58, ease: "expo.inOut" }, 2.1);
+    tl.fromTo("#end-card", { opacity: 0 }, { opacity: 1, duration: .12, ease: "none" }, 2.62);
+    tl.to("#pulse-path", { strokeDashoffset: 0, duration: .72, ease: "power2.inOut" }, 2.72);
+    tl.fromTo("#brand", { opacity: 0, x: 72 }, { opacity: 1, x: 0, duration: .52, ease: "expo.out" }, 3.05);
+    tl.fromTo("#tag", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: .42, ease: "power3.out" }, 3.46);
+    tl.fromTo("#meta", { opacity: 0 }, { opacity: 1, duration: .45, ease: "none" }, 3.72);
+    tl.fromTo("#lockup", { scale: .985 }, { scale: 1, duration: 2.1, ease: "none" }, 3.75);
+    window.__timelines["beat-6"] = tl;
+    tl.seek(0);
+  </script>
+</template>

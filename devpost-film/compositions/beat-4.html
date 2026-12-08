@@ -1,0 +1,143 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #edf1ef;
+      color: #0b1512;
+      font-family: "Avenir Next", "Helvetica Neue", sans-serif;
+    }
+    .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(11,21,18,.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(11,21,18,.055) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .phone-shell {
+      position: absolute;
+      left: 120px;
+      top: 86px;
+      width: 690px;
+      height: 908px;
+      overflow: hidden;
+      border: 2px solid #0b1512;
+      background: #f6f8f7;
+      box-shadow: 12px 12px 0 rgba(11,21,18,.14);
+    }
+    .phone-shell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .phone-header {
+      position: absolute;
+      left: 150px;
+      top: 112px;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 15px;
+      color: #f6f8f7;
+      background: #0b1512;
+      font-family: "Courier New", monospace;
+      font-size: 19px;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .pulse { width: 11px; height: 11px; background: #0e6b55; }
+    .copy {
+      position: absolute;
+      left: 898px;
+      top: 118px;
+      width: 830px;
+      font-size: 92px;
+      line-height: .96;
+      letter-spacing: -.05em;
+      font-weight: 750;
+    }
+    .packets {
+      position: absolute;
+      left: 902px;
+      top: 482px;
+      width: 800px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .packet {
+      min-height: 92px;
+      display: grid;
+      grid-template-columns: 230px 1fr 96px;
+      align-items: center;
+      border-block: 1px solid rgba(11,21,18,.22);
+      background: rgba(246,248,247,.94);
+      padding: 0 22px;
+      font-family: "Courier New", monospace;
+    }
+    .packet-name { font-size: 21px; font-weight: 700; letter-spacing: .08em; }
+    .packet-value { font-size: 26px; color: #52625c; }
+    .packet-state { font-size: 19px; color: #0e6b55; letter-spacing: .08em; text-align: right; }
+    .trace {
+      position: absolute;
+      left: 830px;
+      right: 0;
+      bottom: 93px;
+      height: 110px;
+      overflow: hidden;
+    }
+    .trace svg { width: 1250px; height: 110px; }
+    .trace path { fill: none; stroke: #0b1512; stroke-width: 4; vector-effect: non-scaling-stroke; }
+    .pen {
+      position: absolute;
+      right: 96px;
+      bottom: 84px;
+      width: 3px;
+      height: 132px;
+      background: #c4220c;
+    }
+    .rate {
+      position: absolute;
+      right: 110px;
+      bottom: 42px;
+      font-family: "Courier New", monospace;
+      font-size: 18px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #52625c;
+    }
+  </style>
+  <div data-hf-id="hf-z463" id="root" class="clip" data-start="0" data-duration="5" data-composition-id="beat-4" data-width="1920" data-height="1080" data-layout-allow-overflow>
+    <div data-hf-id="hf-kxq8" class="grid"></div>
+    <div data-hf-id="hf-i33c" id="phone-shell" class="phone-shell"><img data-hf-id="hf-g8io" src="assets/screens/participant.png" alt="Cohort participant streaming screen"></div>
+    <div data-hf-id="hf-35ga" id="phone-header" class="phone-header"><span data-hf-id="hf-a8ns" class="pulse"></span><span data-hf-id="hf-xg1b">participant stream · live</span></div>
+    <div data-hf-id="hf-0jyx" id="copy" class="copy">Phones and bands keep the trace moving</div>
+    <div data-hf-id="hf-8n97" class="packets">
+      <div data-hf-id="hf-0ca4" id="packet-1" class="packet"><span data-hf-id="hf-6m0x" class="packet-name">PHONE MOTION</span><span data-hf-id="hf-uv0k" class="packet-value">50 samples · σ 0.083</span><span data-hf-id="hf-i398" class="packet-state">✓ LIVE</span></div>
+      <div data-hf-id="hf-b7rr" id="packet-2" class="packet"><span data-hf-id="hf-45y8" class="packet-name">BAND CONTACT</span><span data-hf-id="hf-6uq9" class="packet-value">IR 48,250</span><span data-hf-id="hf-uuvs" class="packet-state">✓ ON SKIN</span></div>
+      <div data-hf-id="hf-521y" id="packet-3" class="packet"><span data-hf-id="hf-xgqx" class="packet-name">HEART RATE</span><span data-hf-id="hf-f9hx" class="packet-value">72 BPM</span><span data-hf-id="hf-u7as" class="packet-state">✓ LIVE</span></div>
+    </div>
+    <div data-hf-id="hf-dlk3" id="trace" class="trace" data-layout-ignore><svg data-hf-id="hf-qleb" viewBox="0 0 1250 110" preserveAspectRatio="none"><path data-hf-id="hf-swr6" id="trace-path" d="M0 62 L70 62 L96 60 L124 67 L158 58 L195 64 L232 51 L265 60 L310 55 L352 67 L388 62 L430 38 L465 67 L506 59 L548 71 L590 60 L635 63 L675 42 L714 65 L758 57 L805 61 L848 44 L888 63 L930 54 L972 65 L1018 56 L1060 61 L1110 45 L1160 59 L1210 54 L1250 58"/></svg></div>
+    <div data-hf-id="hf-4wl8" id="pen" class="pen"></div>
+    <div data-hf-id="hf-oy9y" id="rate" class="rate">1 packet / second</div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#phone-shell", { opacity: 0, x: -110 }, { opacity: 1, x: 0, duration: .64, ease: "expo.out" }, 0);
+    tl.fromTo("#phone-header", { opacity: 0, y: -28 }, { opacity: 1, y: 0, duration: .36, ease: "power4.out" }, .32);
+    tl.fromTo("#copy", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: .58, ease: "expo.out" }, .42);
+    tl.fromTo("#packet-1", { opacity: 0, x: 160 }, { opacity: 1, x: 0, duration: .42, ease: "power3.out" }, 1.15);
+    tl.fromTo("#packet-2", { opacity: 0, x: 160 }, { opacity: 1, x: 0, duration: .42, ease: "power3.out" }, 1.48);
+    tl.fromTo("#packet-3", { opacity: 0, x: 160 }, { opacity: 1, x: 0, duration: .42, ease: "power3.out" }, 1.81);
+    tl.fromTo("#trace-path", { strokeDasharray: 1800, strokeDashoffset: 1800 }, { strokeDashoffset: 0, duration: 3.55, ease: "none" }, .72);
+    tl.fromTo("#pen", { opacity: 0, scaleY: .15 }, { opacity: 1, scaleY: 1, duration: .26, ease: "power4.out" }, .74);
+    tl.fromTo("#rate", { opacity: 0 }, { opacity: 1, duration: .28, ease: "power2.out" }, 2.35);
+    tl.to("#phone-shell", { y: -20, duration: 3.8, ease: "none" }, .65);
+    tl.to("#copy", { opacity: 0, y: -55, duration: .28, ease: "power3.in" }, 4.55);
+    tl.set("#copy", { opacity: 0, visibility: "hidden" }, 4.84);
+    tl.to(".packet", { x: 520, opacity: 0, duration: .36, stagger: .07, ease: "power3.in" }, 4.48);
+    window.__timelines["beat-4"] = tl;
+    tl.seek(0);
+  </script>
+</template>

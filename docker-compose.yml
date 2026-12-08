@@ -1,0 +1,30 @@
+# Production stack for the Vultr VM. Database is Tiger Cloud (DATABASE_URL in .env), so no db service here.
+# For a local database use docker-compose.dev.yml.
+services:
+  api:
+    build: ./api
+    env_file: .env
+    restart: unless-stopped
+  worker:
+    build: ./api
+    command: python worker.py
+    env_file: .env
+    restart: unless-stopped
+  web:
+    build: ./web          # frontend: not part of the backend build
+    env_file: .env
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped
+volumes:
+  caddy_data:

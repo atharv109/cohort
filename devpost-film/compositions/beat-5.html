@@ -1,0 +1,145 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #edf1ef;
+      color: #0b1512;
+      font-family: Arial, sans-serif;
+    }
+    .paper-grid {
+      position: absolute;
+      inset: 0;
+      background-color: #edf1ef;
+      background-image:
+        linear-gradient(rgba(11,21,18,.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(11,21,18,.055) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .screen-window {
+      position: absolute;
+      inset: 54px 70px 62px;
+      overflow: hidden;
+      border: 1px solid rgba(11,21,18,.28);
+      background: #f6f8f7;
+      box-shadow: 8px 8px 0 rgba(11,21,18,.12);
+    }
+    .screen-pan {
+      position: absolute;
+      inset: -36px -70px -80px -40px;
+    }
+    .screen-pan img {
+      display: block;
+      width: 2040px;
+      height: 1148px;
+      object-fit: cover;
+    }
+    .top-label {
+      position: absolute;
+      left: 104px;
+      top: 78px;
+      z-index: 5;
+      padding: 10px 14px;
+      border: 1px solid #0b1512;
+      background: #f6f8f7;
+      color: #0b1512;
+      font: 700 20px/1.1 "Courier New", monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .five {
+      position: absolute;
+      left: 140px;
+      bottom: 112px;
+      z-index: 6;
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+      padding: 22px 28px 18px;
+      border: 2px solid #0b1512;
+      background: #f6f8f7;
+      box-shadow: 7px 7px 0 #0b1512;
+    }
+    .five strong { font-size: 116px; line-height: .78; letter-spacing: -.06em; }
+    .five span { max-width: 300px; font-size: 36px; font-weight: 700; line-height: .96; }
+    .focus {
+      position: absolute;
+      z-index: 4;
+      border: 3px solid #c4220c;
+      background: rgba(196,34,12,.045);
+      box-shadow: 7px 7px 0 rgba(196,34,12,.18);
+    }
+    .focus-assumptions { left: 150px; top: 298px; width: 1080px; height: 430px; }
+    .focus-alert { right: 146px; top: 300px; width: 510px; height: 640px; }
+    .alert-slip {
+      position: absolute;
+      z-index: 8;
+      right: 128px;
+      bottom: 78px;
+      width: 760px;
+      padding: 28px 34px 32px;
+      border: 3px solid #c4220c;
+      background: #f6f8f7;
+      box-shadow: 10px 10px 0 rgba(196,34,12,.22);
+    }
+    .alert-slip .eyebrow {
+      color: #c4220c;
+      font: 700 20px/1 "Courier New", monospace;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .alert-slip h2 {
+      margin-top: 14px;
+      color: #c4220c;
+      font-size: 58px;
+      line-height: .98;
+      letter-spacing: -.045em;
+    }
+    .alert-slip p {
+      margin-top: 14px;
+      color: #0b1512;
+      font-size: 25px;
+      line-height: 1.25;
+    }
+  </style>
+
+  <div data-hf-id="hf-wo0t" id="root" class="clip" data-composition-id="beat-5" data-start="0" data-duration="8" data-track-kind="graphics">
+    <div data-hf-id="hf-w0tm" class="paper-grid" data-layout-ignore></div>
+    <div data-hf-id="hf-7zt8" class="screen-window" id="screen-window">
+      <div data-hf-id="hf-51ey" class="screen-pan" id="screen-pan">
+        <img data-hf-id="hf-6ylo" src="assets/screens/dashboard.png" alt="Real Cohort study dashboard showing live assumption channels and alert feed" />
+      </div>
+    </div>
+    <div data-hf-id="hf-akax" class="top-label" id="live-label">REAL STUDY DASHBOARD / LIVE</div>
+    <div data-hf-id="hf-yz8u" class="five" id="five"><strong data-hf-id="hf-keey">5s</strong><span data-hf-id="hf-na76">Every assumption checked</span></div>
+    <div data-hf-id="hf-wyv5" class="focus focus-assumptions" id="focus-assumptions" aria-hidden="true"></div>
+    <div data-hf-id="hf-igrp" class="focus focus-alert" id="focus-alert" aria-hidden="true"></div>
+    <section data-hf-id="hf-5yrm" class="alert-slip" id="alert-slip">
+      <div data-hf-id="hf-mgm6" class="eyebrow">× threshold breached / now</div>
+      <h2 data-hf-id="hf-zj9u">The alert prints now.</h2>
+      <p data-hf-id="hf-t8xw">See what broke, who it affects, and which planned analysis is at risk.</p>
+    </section>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#screen-window", { opacity: 0 }, { opacity: 1, duration: .28, ease: "power3.out" }, 0);
+    tl.fromTo("#screen-pan", { x: 0, y: 0 }, { x: -58, y: -22, duration: 7.4, ease: "none" }, 0);
+    tl.fromTo("#live-label", { opacity: 0, y: -24 }, { opacity: 1, y: 0, duration: .42, ease: "expo.out" }, .18);
+    tl.fromTo("#five", { opacity: 0, y: 80 }, { opacity: 1, y: 0, duration: .55, ease: "expo.out" }, .65);
+    tl.fromTo("#focus-assumptions", { opacity: 0, scaleX: .05 }, { opacity: 1, scaleX: 1, duration: .55, transformOrigin: "left center", ease: "expo.out" }, 1.25);
+    tl.to("#focus-assumptions", { opacity: 0, duration: .22, ease: "power2.in" }, 3.15);
+    tl.fromTo("#focus-alert", { opacity: 0, scaleY: .04 }, { opacity: 1, scaleY: 1, duration: .48, transformOrigin: "top center", ease: "expo.out" }, 3.25);
+    tl.to("#five", { opacity: 0, y: 36, duration: .25, ease: "power2.in" }, 4.05);
+    tl.fromTo("#alert-slip", { opacity: 0, y: 150, scale: .94 }, { opacity: 1, y: 0, scale: 1, duration: .58, ease: "expo.out" }, 4.25);
+    tl.to("#alert-slip", { scale: 1.018, duration: .14, yoyo: true, repeat: 1, ease: "power2.out" }, 4.84);
+    tl.to("#focus-alert", { opacity: 0, duration: .2 }, 5.0);
+    tl.to("#screen-window", { opacity: .3, duration: .5, ease: "power2.out" }, 5.1);
+    tl.to("#alert-slip", { scale: 1.06, y: -22, duration: 1.0, ease: "expo.inOut" }, 6.45);
+    window.__timelines["beat-5"] = tl;
+    tl.seek(0);
+  </script>
+</template>

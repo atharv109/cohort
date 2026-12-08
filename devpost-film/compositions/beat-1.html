@@ -1,0 +1,91 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #edf1ef;
+      color: #0b1512;
+      font-family: "Helvetica Neue", Helvetica, sans-serif;
+    }
+    #shot-window { position: absolute; inset: 0; overflow: hidden; }
+    #landing-shot { position: absolute; width: 2280px; height: auto; left: -420px; top: -92px; }
+    #paper-veil {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgb(237 241 239 / .96) 0 28%, rgb(237 241 239 / .2) 50%, transparent 76%);
+    }
+    #major-rule { position: absolute; left: 0; right: 0; top: 673px; height: 3px; background: #c4220c; }
+    #breach-zone { position: absolute; left: 1090px; top: 588px; width: 520px; height: 176px; background: rgb(196 34 12 / .12); border-left: 4px solid #c4220c; }
+    #trace { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    #trace path { fill: none; stroke: #0b1512; stroke-width: 5; stroke-linecap: square; stroke-linejoin: bevel; }
+    #trace .breach { stroke: #c4220c; }
+    #pen { position: absolute; left: 1530px; top: 662px; width: 24px; height: 24px; border-radius: 50%; background: #c4220c; border: 5px solid #f6f8f7; }
+    #headline {
+      position: absolute;
+      left: 154px;
+      top: 272px;
+      width: 760px;
+      font-size: 126px;
+      line-height: .91;
+      letter-spacing: -.065em;
+      font-weight: 720;
+    }
+    #headline .quiet { display: block; color: #52625c; }
+    #stamp {
+      position: absolute;
+      left: 1135px;
+      top: 786px;
+      width: 570px;
+      padding: 22px 30px 24px;
+      border: 3px solid #c4220c;
+      background: #f6f8f7;
+      color: #c4220c;
+      box-shadow: 10px 10px 0 rgb(196 34 12 / .22);
+      font-family: Consolas, monospace;
+      font-size: 26px;
+      line-height: 1.35;
+      letter-spacing: .045em;
+      text-transform: uppercase;
+    }
+    #channel { position: absolute; right: 148px; top: 124px; font: 22px/1.4 Consolas, monospace; letter-spacing: .08em; color: #52625c; }
+    #channel strong { color: #0b1512; }
+  </style>
+
+  <div data-hf-id="hf-1wrm" id="root" class="clip" data-composition-id="beat-1" data-start="0" data-duration="5" data-width="1920" data-height="1080" data-track-kind="graphics">
+    <div data-hf-id="hf-f75a" id="shot-window"><img data-hf-id="hf-8077" id="landing-shot" src="assets/screens/landing.png" alt="Cohort landing page live strip chart"></div>
+    <div data-hf-id="hf-1s9e" id="paper-veil"></div>
+    <div data-hf-id="hf-vy49" id="breach-zone"></div>
+    <div data-hf-id="hf-m2w7" id="major-rule"></div>
+    <svg data-hf-id="hf-a04k" id="trace" viewBox="0 0 1920 1080" aria-hidden="true">
+      <path data-hf-id="hf-ayf1" id="trace-safe" d="M760 640 L820 634 L880 642 L940 631 L1000 647 L1054 641 L1090 650" />
+      <path data-hf-id="hf-o6lt" id="trace-breach" class="breach" d="M1090 650 L1140 664 L1200 670 L1260 659 L1320 682 L1385 669 L1440 693 L1490 677 L1542 684" />
+    </svg>
+    <div data-hf-id="hf-7y12" id="pen"></div>
+    <div data-hf-id="hf-6alc" id="headline"><span data-hf-id="hf-3wlj" class="quiet">Your study can</span> fail quietly.</div>
+    <div data-hf-id="hf-xwjm" id="channel"><strong data-hf-id="hf-iur9">LIVE / 05 SEC</strong><br data-hf-id="hf-x5px">ASSUMPTION 03</div>
+    <div data-hf-id="hf-essw" id="stamp">× Broken now<br data-hf-id="hf-rsrt"><strong data-hf-id="hf-e0s1">Group B completion crossed threshold</strong></div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#trace-safe, #trace-breach", { strokeDasharray: 900, strokeDashoffset: 900 });
+    gsap.set("#breach-zone", { scaleY: 0, transformOrigin: "50% 100%" });
+    gsap.set("#headline", { opacity: 0, y: 52 });
+    gsap.set("#stamp", { opacity: 0, scale: 1.1, rotation: -1.2 });
+    gsap.set("#pen", { opacity: 0 });
+    tl.fromTo("#landing-shot", { scale: 1.0, x: 0 }, { scale: 1.045, x: -42, duration: 5, ease: "none" }, 0);
+    tl.to("#trace-safe", { strokeDashoffset: 0, duration: 1.05, ease: "none" }, 0);
+    tl.set("#pen", { opacity: 1 }, 1.0);
+    tl.to("#trace-breach", { strokeDashoffset: 0, duration: 1.25, ease: "none" }, 1.0);
+    tl.fromTo("#pen", { x: -452 }, { x: 0, duration: 1.25, ease: "none" }, 1.0);
+    tl.to("#breach-zone", { scaleY: 1, duration: .22, ease: "expo.out" }, 1.48);
+    tl.to("#headline", { opacity: 1, y: 0, duration: .55, ease: "expo.out" }, 1.78);
+    tl.to("#stamp", { opacity: 1, scale: 1, rotation: 0, duration: .28, ease: "expo.out" }, 2.62);
+    tl.to("#major-rule", { scaleY: 18, transformOrigin: "50% 50%", duration: .28, ease: "power3.in" }, 4.72);
+    window.__timelines["beat-1"] = tl;
+    tl.seek(0);
+  </script>
+</template>

@@ -1,0 +1,14 @@
+# Local TimescaleDB for development and tests. Port 5433 to avoid clashing with a local Postgres.
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: cohort
+      POSTGRES_PASSWORD: cohort
+      POSTGRES_DB: cohort
+    ports:
+      - "5433:5432"
+    volumes:
+      - cohort_pgdata:/var/lib/postgresql/data
+volumes:
+  cohort_pgdata:
